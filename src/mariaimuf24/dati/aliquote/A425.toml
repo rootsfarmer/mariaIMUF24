@@ -1,0 +1,8 @@
+comune = "Arnesano"
+
+[2023]
+# Il gruppo D non è nominato nella delibera: qui manca apposta, il programma chiede di indicarlo.
+fonte = "Delibera C.C. n. 8 del 13/04/2023"
+altri_fabbricati = 9.8
+terreni = 9.8
+aree = 9.8

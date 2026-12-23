@@ -1,0 +1,31 @@
+# Esempio con dati inventati.
+schema = 1
+anno = 2022
+
+[contribuente]
+cognome = "ESEMPIO"
+nome = "Maria"
+
+[[immobili]]
+descrizione = "Casa data in affitto"
+comune = "F604"
+nome_comune = "Monteroni di Lecce"
+categoria = "A/3"
+rendita = 500.00
+quota = "1/2"              # percentuale (50) oppure frazione tra virgolette
+
+[[immobili]]
+descrizione = "Garage comprato a marzo"
+comune = "F604"
+nome_comune = "Monteroni di Lecce"
+categoria = "C/6"
+rendita = 60.00
+dal = 2022-03-10           # primo giorno di possesso; `al` è l'ultimo
+
+[[immobili]]
+descrizione = "Uliveto"
+comune = "L711"
+nome_comune = "Veglie"
+categoria = "terreno"
+reddito_dominicale = 25.00
+aliquota_acconto = 10.6    # manca la tabella 2021 di Veglie: valore inventato per l'esempio

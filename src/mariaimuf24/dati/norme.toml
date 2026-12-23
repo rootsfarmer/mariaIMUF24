@@ -1,0 +1,53 @@
+# Regole nazionali dell'IMU (L. 27/12/2019 n. 160, art. 1, commi 739-783).
+# Testo letto in Gazzetta Ufficiale nella versione originaria del 30/12/2019: le modifiche
+# successive vanno controllate su Normattiva. Aggiornare ogni anno, con la fonte.
+
+aggiornato = 2026-12-23
+primo_anno = 2020        # prima del 2020 l'imposta aveva regole diverse (IMU e TASI separate)
+
+[rivalutazione]          # commi 745 e 746
+fabbricati = { valore = 1.05, fonte = "art. 1, c. 745, L. 160/2019" }
+terreni = { valore = 1.25, fonte = "art. 1, c. 746, L. 160/2019" }
+
+[moltiplicatori]         # commi 745 e 746. Prima si cerca la categoria esatta, poi il gruppo.
+"A" = 160
+"A/10" = 80
+"B" = 140
+"C/1" = 55
+"C/2" = 160
+"C/3" = 140
+"C/4" = 140
+"C/5" = 140
+"C/6" = 160
+"C/7" = 160
+"D" = 65
+"D/5" = 80
+"terreno" = 135
+
+[aliquote_per_mille]
+massima = { valore = 11.4, fonte = "art. 1, c. 754 e 755, L. 160/2019" }
+quota_stato_d = { valore = 7.6, fonte = "art. 1, c. 753, L. 160/2019" }
+
+[riduzioni]
+base_dimezzata = { valore = 0.50, fonte = "art. 1, c. 747, L. 160/2019" }
+canone_concordato = { valore = 0.75, fonte = "art. 1, c. 760, L. 160/2019" }
+
+[detrazione]             # abitazione principale A/1, A/8, A/9 e pertinenze
+annua = { valore = 200, fonte = "art. 1, c. 749, L. 160/2019" }
+
+[beni_merce]             # fabbricati costruiti e destinati alla vendita dall'impresa costruttrice
+esenti_dal = { valore = 2022, fonte = "art. 1, c. 751, L. 160/2019" }
+
+[scadenze]               # comma 762. Sabato e domenica: primo giorno lavorativo successivo.
+acconto = { mese = 6, giorno = 16, fonte = "art. 1, c. 762, L. 160/2019" }
+saldo = { mese = 12, giorno = 16, fonte = "art. 1, c. 762, L. 160/2019" }
+
+[tributi]                # Agenzia delle Entrate, tabella F24 dei tributi locali aggiornata al 27/03/2026
+3912 = "Abitazione principale e pertinenze (A/1, A/8, A/9)"
+3913 = "Fabbricati rurali ad uso strumentale"
+3914 = "Terreni"
+3916 = "Aree fabbricabili"
+3918 = "Altri fabbricati"
+3925 = "Immobili produttivi del gruppo D, quota Stato"
+3930 = "Immobili produttivi del gruppo D, incremento Comune"
+3939 = "Fabbricati costruiti e destinati alla vendita"

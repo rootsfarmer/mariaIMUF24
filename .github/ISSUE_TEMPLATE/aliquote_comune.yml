@@ -1,0 +1,16 @@
+name: Aliquote di un comune
+description: Aggiungere o correggere le aliquote IMU di un comune.
+labels: ["aliquote"]
+body:
+  - type: input
+    id: comune
+    attributes: { label: "Comune, codice catastale e anno" }
+    validations: { required: true }
+  - type: textarea
+    id: aliquote
+    attributes: { label: Aliquote in per mille }
+    validations: { required: true }
+  - type: input
+    id: delibera
+    attributes: { label: "Numero, data e collegamento della delibera" }
+    validations: { required: true }

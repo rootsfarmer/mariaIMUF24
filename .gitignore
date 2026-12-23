@@ -1,0 +1,25 @@
+# Ambiente Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Mai nel repository: casi e documenti di clienti
+clienti/
+casi_privati/
+archivio_decodificato/
+dati_studio/
+*.amn
+*.pdf
+*.eml
+*.toml
+!pyproject.toml
+!esempi/*.toml
+!src/mariaimuf24/dati/**/*.toml
+
+# File locali
+.mcp.json
+.claude/

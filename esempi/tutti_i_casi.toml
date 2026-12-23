@@ -1,0 +1,64 @@
+# Esempio con dati inventati: le aliquote sono scritte nel caso, in per mille.
+schema = 1
+anno = 2027
+
+[contribuente]
+cognome = "ESEMPIO"
+nome = "Antonio"
+
+[[immobili]]
+descrizione = "Abitazione principale"
+comune = "F604"
+categoria = "A/2"
+rendita = 600.00
+uso = "abitazione_principale"
+
+[[immobili]]
+descrizione = "Garage di casa"
+comune = "F604"
+categoria = "C/6"
+rendita = 70.00
+uso = "pertinenza"
+
+[[immobili]]
+descrizione = "Casa data in comodato a un figlio"
+comune = "F604"
+categoria = "A/3"
+rendita = 400.00
+uso = "comodato"
+aliquota = 10.6
+aliquota_acconto = 10.6
+
+[[immobili]]
+descrizione = "Casa affittata a canone concordato"
+comune = "F604"
+categoria = "A/4"
+rendita = 300.00
+uso = "concordato"
+aliquota = 10.6
+aliquota_acconto = 10.6
+
+[[immobili]]
+descrizione = "Capannone"
+comune = "F604"
+categoria = "D/8"
+rendita = 1000.00
+aliquota = 10.6
+aliquota_acconto = 10.6
+
+[[immobili]]
+descrizione = "Area fabbricabile"
+comune = "F604"
+categoria = "area"
+valore = 30000.00
+aliquota = 10.6
+aliquota_acconto = 10.6
+
+[[immobili]]
+descrizione = "Magazzino inagibile"
+comune = "F604"
+categoria = "C/2"
+rendita = 90.00
+riduzione = "inagibile"
+aliquota = 10.6
+aliquota_acconto = 10.6

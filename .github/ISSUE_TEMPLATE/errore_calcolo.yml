@@ -1,0 +1,19 @@
+name: Errore di calcolo
+description: Un importo, una rata o un codice tributo non corrisponde alla norma.
+labels: ["errore di calcolo"]
+body:
+  - type: markdown
+    attributes:
+      value: "**Non inserire dati reali di clienti** (nomi, codici fiscali, visure). Usare dati inventati che riproducono il problema."
+  - type: textarea
+    id: caso
+    attributes: { label: Caso, description: "Il file TOML del caso, con dati inventati.", render: toml }
+    validations: { required: true }
+  - type: textarea
+    id: atteso
+    attributes: { label: "Risultato del programma e risultato atteso, con il calcolo" }
+    validations: { required: true }
+  - type: input
+    id: norma
+    attributes: { label: Norma o delibera di riferimento }
+    validations: { required: true }

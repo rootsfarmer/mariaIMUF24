@@ -1,0 +1,31 @@
+# Aliquote IMU in per mille. Una tabella per anno, sempre con la delibera.
+comune = "Monteroni di Lecce"
+
+[2020]
+fonte = "Delibera Commissario straordinario/C.C. n. 88 del 23/07/2020"
+abitazione_lusso = 2
+rurali = 0
+beni_merce = 0
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+
+[2021]
+fonte = "Delibera G.C. n. 44 del 21/04/2021, come riportata nella delibera G.C. n. 38 del 04/04/2022"
+abitazione_lusso = 2
+rurali = 0
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+
+[2022]
+fonte = "Delibera G.C. n. 38 del 04/04/2022"
+abitazione_lusso = 2
+rurali = 0
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+particolari = { alloggi_erp = 4.6 }

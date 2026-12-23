@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mariaimuf24"
+version = "0.1.0"
+description = "Calcolo dell'IMU e delle righe F24, open source, per Windows e Linux"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "AUTORI.md"]
+requires-python = ">=3.11"
+authors = [{ name = "Riccardo Centonze" }]
+keywords = ["IMU", "F24", "tributi locali", "CAF"]
+classifiers = [
+    "Natural Language :: Italian",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+mcp = ["mcp>=2.3,<3"]  # solo per l'uso da parte di un'IA
+
+[project.scripts]
+mariaimuf24 = "mariaimuf24.cli:main"
+mariaimuf24-mcp = "mariaimuf24.server_mcp:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mariaimuf24 = ["dati/*.toml", "dati/aliquote/*.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

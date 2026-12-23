@@ -1,0 +1,13 @@
+comune = "Porto Cesareo"
+
+[2022]
+fonte = "Delibera C.C. n. 14 del 26/04/2022"
+abitazione_lusso = 6
+rurali = 1
+comodato = 6.6
+gruppo_d = 8.82
+altri_fabbricati = 10.82
+terreni = 7
+aree = 8.6
+per_categoria = { "A/10" = 9.1, "C/1" = 8.1, "C/3" = 8.1, "C/4" = 8.1 }
+particolari = { locata_a_residente = 6.82 }

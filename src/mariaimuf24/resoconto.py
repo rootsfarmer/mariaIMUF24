@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import json
 from decimal import Decimal
+from fractions import Fraction
 
 from . import DEDICA, NOME, __version__
-from .calcolo import Risultato, RigaImmobile
+from .calcolo import RigaImmobile, Risultato, centesimi
 from .norme import norme
 
 LINK_DONAZIONI = "https://www.paypal.me/dentexita"
@@ -13,7 +14,8 @@ AVVERTENZA = "Calcolo indicativo: controllare dati, aliquote e scadenze prima di
 
 
 def euro(x) -> str:
-    return f"{x:,.2f}".translate(str.maketrans(",.", ".,"))
+    # Python 3.11 non sa formattare le frazioni: si passa da Decimal.
+    return f"{centesimi(Fraction(x)):,.2f}".translate(str.maketrans(",.", ".,"))
 
 
 def _numero(x) -> str:

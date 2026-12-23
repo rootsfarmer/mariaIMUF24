@@ -1,4 +1,4 @@
-"""Riga di comando: importa, calcola, verifica-archivio."""
+"""Riga di comando: importa, calcola, f24, verifica-archivio."""
 from __future__ import annotations
 
 import argparse
@@ -13,7 +13,8 @@ from .amn import caso_da_amn, confronta, leggi_amn
 from .calcolo import calcola
 from .caso import in_toml, leggi_caso, scrivi_nuovo
 from .errori import descrizione
-from .resoconto import LINK_DONAZIONI, in_json, in_testo
+from .f24 import RATE, note_di_stampa, scrivi_f24
+from .resoconto import AVVERTENZA, LINK_DONAZIONI, in_json, in_testo
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -34,6 +35,12 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument("--aliquote", metavar="CARTELLA", help="cartella con le proprie tabelle dei comuni")
     c.add_argument("--salva", metavar="FILE", help="salva il risultato completo in un nuovo file JSON")
 
+    f = s.add_parser("f24", help="stampa in PDF il modello F24 semplificato di un caso TOML")
+    f.add_argument("caso")
+    f.add_argument("--rata", choices=RATE, required=True, help="unica: acconto e saldo insieme, entro la scadenza di giugno")
+    f.add_argument("-o", "--uscita", help="nuovo file PDF, mai sovrascritto (altrimenti accanto al caso)")
+    f.add_argument("--aliquote", metavar="CARTELLA", help="cartella con le proprie tabelle dei comuni")
+
     v = s.add_parser("verifica-archivio", help="ricalcola tutti i .amn di una cartella e conta le differenze")
     v.add_argument("cartella")
     v.add_argument("--elenco", action="store_true", help="mostra anche i nomi dei file con differenze (dati personali)")
@@ -46,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
             flusso.reconfigure(encoding="utf-8")
     a = _parser().parse_args(argv)
     try:
-        return {"importa": _importa, "calcola": _calcola, "verifica-archivio": _verifica}[a.comando](a)
+        return {"importa": _importa, "calcola": _calcola, "f24": _f24, "verifica-archivio": _verifica}[a.comando](a)
     except (OSError, ValueError) as errore:
         print(f"Errore: {descrizione(errore, getattr(a, 'anonimo', False))}", file=sys.stderr)
         return 2
@@ -70,6 +77,19 @@ def _calcola(a) -> int:
     if a.salva:
         scrivi_nuovo(a.salva, in_json(r) + "\n")
     print(in_json(r, a.anonimo) if a.json else in_testo(r, a.anonimo))
+    return 0
+
+
+def _f24(a) -> int:
+    r = calcola(leggi_caso(a.caso), a.aliquote)
+    caso = Path(a.caso)
+    uscita = a.uscita or caso.with_name(f"{caso.stem}_F24_{r.caso.anno}_{a.rata}.pdf")
+    fogli = scrivi_f24(r, a.rata, uscita)
+    print(f"F24 salvato in {uscita}" + (f": {fogli} fogli, da pagare tutti." if fogli > 1 else "."))
+    print("\nDA CONTROLLARE")
+    for n in note_di_stampa(r, a.rata):
+        print(f"- {n}")
+    print(f"\n{AVVERTENZA}")
     return 0
 
 

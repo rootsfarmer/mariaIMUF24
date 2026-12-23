@@ -22,6 +22,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install -e ".[test,mcp]"
+      - run: python -m pip install -e ".[test,mcp,pdf]"
       - run: python -m pytest -q
       - run: mariaimuf24 calcola esempi/casa_e_terreno.toml

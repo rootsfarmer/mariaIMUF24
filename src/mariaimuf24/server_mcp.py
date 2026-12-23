@@ -12,6 +12,7 @@ from .amn import caso_da_amn, leggi_amn
 from .calcolo import calcola
 from .caso import in_toml, leggi_caso, scrivi_nuovo
 from .errori import descrizione
+from .f24 import note_di_stampa, righe_della_rata, scrivi_f24
 from .resoconto import in_json, in_testo
 
 server = MCPServer("mariaIMUF24")
@@ -38,6 +39,25 @@ def calcola_imu(percorso: str, anonimo: bool = True, formato: str = "json", aliq
     except (OSError, ValueError) as errore:
         return f"Errore: {descrizione(errore, anonimo)}"
     return in_json(r, anonimo) if formato == "json" else in_testo(r, anonimo)
+
+
+@server.tool()
+def stampa_f24(percorso: str, uscita: str, rata: str, aliquote: str | None = None) -> str:
+    """Crea il PDF del modello F24 semplificato, pronto da firmare e pagare in banca, posta o tabaccheria.
+
+    percorso: file del caso (.toml). uscita: nuovo file .pdf su questo computer, mai sovrascritto.
+    rata: "acconto", "saldo" oppure "unica" (acconto e saldo insieme, entro la scadenza di giugno).
+    Il PDF contiene i dati del contribuente. La risposta è anonima: righe, totale e note da riferire all'utente.
+    """
+    try:
+        r = calcola(leggi_caso(percorso), aliquote)
+        fogli = scrivi_f24(r, rata, uscita)
+        righe = righe_della_rata(r, rata)
+    except (OSError, ValueError) as errore:
+        return f"Errore: {descrizione(errore, True)}"
+    return "\n".join([f"F24 creato, fogli: {fogli}. Totale {sum(x['importo'] for x in righe)} euro."]
+                     + [f"{x['comune']} {x['tributo']} anno {x['anno']}: {x['importo']} euro" for x in righe]
+                     + ["Da controllare:"] + [f"- {n}" for n in note_di_stampa(r, rata)])
 
 
 @server.tool()

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mariaimuf24"
-version = "0.1.0"
+version = "0.2.0"
 description = "Calcolo dell'IMU e delle righe F24, open source, per Windows e Linux"
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -22,6 +22,7 @@ dependencies = []
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+pdf = ["pypdf>=5", "reportlab>=4,<5"]  # stampa dell'F24
 mcp = ["mcp>=2.3,<3"]  # solo per l'uso da parte di un'IA
 
 [project.scripts]
@@ -32,7 +33,7 @@ mariaimuf24-mcp = "mariaimuf24.server_mcp:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-mariaimuf24 = ["dati/*.toml", "dati/aliquote/*.toml"]
+mariaimuf24 = ["dati/*.toml", "dati/aliquote/*.toml", "dati/*.pdf"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

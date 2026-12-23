@@ -234,8 +234,9 @@ def in_toml(dati: dict, note: list[str]) -> str:
     return "\n".join(righe) + "\n"
 
 
-def scrivi_nuovo(percorso, testo: str) -> None:
+def scrivi_nuovo(percorso, contenuto: str | bytes) -> None:
     """Crea un file senza mai sovrascrivere. Su Linux lo legge solo il proprietario."""
-    with open(percorso, "x", encoding="utf-8", newline="\n",
-              opener=lambda nome, flags: os.open(nome, flags, 0o600)) as f:
-        f.write(testo)
+    if isinstance(contenuto, str):
+        contenuto = contenuto.encode("utf-8")
+    with open(percorso, "xb", opener=lambda nome, flags: os.open(nome, flags, 0o600)) as f:
+        f.write(contenuto)

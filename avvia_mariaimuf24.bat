@@ -29,6 +29,15 @@ if /i "%FILE%"=="E" set "FILE=%~dp0esempi\casa_e_terreno.toml"
 echo.
 if /i "%FILE:~-4%"==".amn" goto importa
 "%PROGRAMMA%" calcola "%FILE%"
+if errorlevel 1 goto chiedi
+echo.
+set "SCELTA="
+set /p "SCELTA=Stampare l'F24 in PDF? A acconto, S saldo, U tutto insieme, Invio no: "
+set "RATA="
+if /i "%SCELTA%"=="A" set "RATA=acconto"
+if /i "%SCELTA%"=="S" set "RATA=saldo"
+if /i "%SCELTA%"=="U" set "RATA=unica"
+if defined RATA "%PROGRAMMA%" f24 "%FILE%" --rata %RATA%
 goto chiedi
 
 :importa

@@ -56,7 +56,8 @@ def dati(r: Risultato, anonimo: bool) -> dict:
     for x in r.f24:
         d["f24"].append({
             "sezione": "IMU e altri tributi locali", "codice_ente": x.comune, "codice_tributo": x.tributo,
-            "anno_riferimento": x.anno, "numero_immobili": x.immobili, "detrazione": str(x.detrazione),
+            "anno_riferimento": x.anno, "numero_immobili": x.immobili, "numero_immobili_acconto": x.immobili_acconto,
+            "detrazione": str(x.detrazione), "detrazione_acconto": str(x.detrazione_acconto),
             "imposta_annua": str(x.annua), "acconto": x.acconto, "saldo": x.saldo,
         })
     return d

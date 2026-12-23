@@ -35,6 +35,14 @@ while leggi "File: "; do
         leggi "Nuovo file .toml (Invio annulla): " || continue
         "$programma" importa "${anno[@]}" -o "$risposta" -- "$file"
     else
-        "$programma" calcola -- "$file"
+        "$programma" calcola -- "$file" || continue
+        leggi "Stampare l'F24 in PDF? A acconto, S saldo, U tutto insieme, Invio no: " || continue
+        case "$risposta" in
+            [Aa]) rata=acconto ;;
+            [Ss]) rata=saldo ;;
+            [Uu]) rata=unica ;;
+            *) continue ;;
+        esac
+        "$programma" f24 --rata "$rata" -- "$file"
     fi
 done

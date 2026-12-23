@@ -5,7 +5,7 @@
 Programma libero e gratuito per calcolare l'**IMU** e le righe del modello **F24** (acconto e saldo),
 per Windows e Linux. Pensato per CAF, studi e cittadini. Dedicato a Maria Linciano.
 
-> Versione 0.1, in collaudo. Controllare dati, aliquote e scadenze prima di pagare.
+> Versione 0.2, in collaudo. Controllare dati, aliquote e scadenze prima di pagare.
 
 ## Cosa fa
 
@@ -14,12 +14,14 @@ per Windows e Linux. Pensato per CAF, studi e cittadini. Dedicato a Maria Lincia
   inagibili o storici, fabbricati rurali strumentali e gruppo D diviso tra Stato e Comune.
 - Prepara le righe F24 per comune e codice tributo. L'acconto usa l'aliquota dell'anno prima,
   il saldo è a conguaglio.
+- **Stampa l'F24 semplificato in PDF** sul modello ufficiale, con le due copie, pronto da firmare e pagare
+  in banca, posta o tabaccheria.
 - **Non inventa le aliquote**: se manca la delibera il calcolo si ferma e lo dice.
 - Legge i vecchi file `.amn` del sito amministrazionicomunali.it, senza modificarli.
 - Può essere usato direttamente da un'IA, con risultati anonimi in modo predefinito.
 - Non si collega a internet e non raccoglie dati.
 
-Non fa ancora: il PDF del modello F24, il ravvedimento, i versamenti già eseguiti, i pensionati
+Non fa ancora: il ravvedimento, i versamenti già eseguiti, i pensionati
 residenti all'estero, le regole di Trento, Bolzano e Friuli Venezia Giulia. Vedi [docs/PIANO.md](docs/PIANO.md).
 
 ## Installazione
@@ -28,15 +30,17 @@ Serve Python 3.11 o successivo. Dalla cartella del programma, su Windows:
 
 ```
 py -m venv .venv
-.venv\Scripts\python -m pip install -e .
+.venv\Scripts\python -m pip install -e ".[pdf]"
 ```
 
 Su Linux (su Ubuntu serve anche il pacchetto `python3-venv`):
 
 ```
 python3 -m venv ~/venv-mariaimuf24
-~/venv-mariaimuf24/bin/python -m pip install -e .
+~/venv-mariaimuf24/bin/python -m pip install -e ".[pdf]"
 ```
+
+Senza `[pdf]` funziona tutto tranne la stampa dell'F24.
 
 ## Uso
 
@@ -45,6 +49,7 @@ Su Windows doppio clic su `avvia_mariaimuf24.bat`, su Linux `bash avvia_mariaimu
 ```
 mariaimuf24 calcola esempi/casa_e_terreno.toml
 mariaimuf24 calcola caso.toml --salva calcolo.json      # conserva il calcolo completo
+mariaimuf24 f24 caso.toml --rata acconto                # crea il PDF accanto al caso (o saldo, o unica)
 mariaimuf24 calcola caso.toml --json --anonimo          # senza nome né descrizioni
 mariaimuf24 importa vecchio.amn -o caso.toml --anno 2027
 mariaimuf24 verifica-archivio CARTELLA                  # ricalcola i .amn e conta le differenze
@@ -56,6 +61,13 @@ Un caso è un file di testo: vedi gli [esempi](esempi). I file già presenti non
 Con `--anno` si riportano gli immobili di un vecchio file a un anno nuovo. Le vecchie aliquote non si
 portano dietro e le note elencano che cosa controllare. Il vecchio sito non distingueva A/2 da A/3 e
 simili: la categoria va completata.
+
+## F24
+
+Servono almeno codice fiscale e cognome in `[contribuente]`. Con più di 10 righe si creano più fogli,
+ognuno un F24 da pagare. Restano vuoti, da scrivere a mano se servono: firma, IBAN, immobili variati,
+identificativo operazione, codice fiscale dell'erede o tutore. La rateazione resta vuota, come indicano le
+avvertenze ufficiali per l'IMU. Se la scadenza è passata il programma avvisa che serve il ravvedimento.
 
 ## Aliquote dei comuni
 
@@ -70,11 +82,11 @@ segnalato come provvisorio.
 ## Uso da parte di un'IA
 
 ```
-pip install -e ".[mcp]"
+pip install -e ".[mcp,pdf]"
 claude mcp add mariaimuf24 -- mariaimuf24-mcp
 ```
 
-Strumenti: `calcola_imu` e `importa_amn`. Il calcolo avviene sul computer. All'IA arrivano comune,
+Strumenti: `calcola_imu`, `stampa_f24` e `importa_amn`. Il calcolo avviene sul computer. All'IA arrivano comune,
 categorie, quote e importi, non i dati del contribuente né le descrizioni, salvo richiesta con
 `anonimo=False`.
 

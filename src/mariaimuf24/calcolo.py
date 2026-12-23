@@ -39,6 +39,7 @@ class RigaImmobile:
     annua: Decimal
     acconto: Decimal
     detrazione: Decimal
+    detrazione_acconto: Decimal
     motivo_esenzione: str = ""
 
 
@@ -51,7 +52,9 @@ class RigaF24:
     acconto: int
     saldo: int
     immobili: int
+    immobili_acconto: int  # solo quelli posseduti nel primo semestre
     detrazione: Decimal
+    detrazione_acconto: Decimal
 
 
 @dataclass
@@ -195,7 +198,7 @@ def _calcola_immobile(n, caso, di_lusso, residuo, cartella, avvisi) -> RigaImmob
         avvisi.append(f"Immobile {n}: base dimezzata nel vecchio archivio. Verificare il motivo e che valga ancora.")
     motivo = _esenzione(i, caso.anno, di_lusso)
     if motivo:
-        return RigaImmobile(n, i, base, mesi, None, None, None, zero, zero, zero, motivo)
+        return RigaImmobile(n, i, base, mesi, None, None, None, zero, zero, zero, zero, motivo)
     fattispecie, tributo = _classifica(i, di_lusso)
     attuale, precedente = _aliquote(n, i, caso.anno, fattispecie, cartella, avvisi)
     if tributo == "D" and min(attuale.per_mille, precedente.per_mille) < valore("aliquote_per_mille", "quota_stato_d"):
@@ -205,7 +208,7 @@ def _calcola_immobile(n, caso, di_lusso, residuo, cartella, avvisi) -> RigaImmob
     if i.uso == "concordato":
         annua *= valore("riduzioni", "canone_concordato")
         acconto *= valore("riduzioni", "canone_concordato")
-    usata = Fraction(0)
+    usata = usata_acconto = Fraction(0)
     if tributo == "3912":
         if i.uso == "abitazione_principale":
             intera = valore("detrazione", "annua") * i.quota_detrazione / 12
@@ -216,7 +219,7 @@ def _calcola_immobile(n, caso, di_lusso, residuo, cartella, avvisi) -> RigaImmob
         residuo[1] -= usata_acconto
         annua, acconto = annua - usata, acconto - usata_acconto
     return RigaImmobile(n, i, base, mesi, attuale, precedente, tributo,
-                        centesimi(annua), centesimi(acconto), centesimi(usata))
+                        centesimi(annua), centesimi(acconto), centesimi(usata), centesimi(usata_acconto))
 
 
 def _quota_stato(r: RigaImmobile) -> tuple[Decimal, Decimal]:
@@ -226,7 +229,10 @@ def _quota_stato(r: RigaImmobile) -> tuple[Decimal, Decimal]:
 
 def _righe_f24(caso: Caso, righe: list[RigaImmobile], avvisi: list[str]) -> list[RigaF24]:
     gruppi: dict[tuple[str, str], list] = {}
+    unita = 0  # i periodi dello stesso immobile hanno lo stesso numero, così si contano una volta sola
     for r in righe:
+        if not r.immobile.stesso_immobile:
+            unita = r.numero
         if r.tributo is None:
             continue
         parti = [(r.tributo, r.annua, r.acconto)]
@@ -234,13 +240,17 @@ def _righe_f24(caso: Caso, righe: list[RigaImmobile], avvisi: list[str]) -> list
             annua, acconto = _quota_stato(r)
             parti = [("3925", annua, acconto), ("3930", r.annua - annua, r.acconto - acconto)]
         for tributo, annua, acconto in parti:
-            g = gruppi.setdefault((r.immobile.comune, tributo), [Decimal(0), Decimal(0), 0, Decimal(0)])
+            g = gruppi.setdefault((r.immobile.comune, tributo), [Decimal(0), Decimal(0), set(), set(), Decimal(0), Decimal(0)])
             g[0] += annua
             g[1] += acconto
-            g[2] += not r.immobile.stesso_immobile
-            g[3] += r.detrazione
+            if sum(r.mesi):
+                g[2].add(unita)
+            if r.mesi[0]:
+                g[3].add(unita)
+            g[4] += r.detrazione
+            g[5] += r.detrazione_acconto
     f24 = []
-    for (comune, tributo), (annua, acconto, quanti, detrazione) in sorted(gruppi.items()):
+    for (comune, tributo), (annua, acconto, unita_anno, unita_acconto, detrazione, detrazione_acconto) in sorted(gruppi.items()):
         if not annua and not acconto:
             continue
         prima = euro_interi(acconto)
@@ -251,7 +261,8 @@ def _righe_f24(caso: Caso, righe: list[RigaImmobile], avvisi: list[str]) -> list
                               "Il saldo è zero: valutare rimborso o compensazione.")
             resto = Decimal(0)
         # Il saldo è a conguaglio: imposta annua meno l'acconto già arrotondato (c. 762).
-        f24.append(RigaF24(comune, tributo, caso.anno, annua, prima, euro_interi(resto), quanti, detrazione))
+        f24.append(RigaF24(comune, tributo, caso.anno, annua, prima, euro_interi(resto),
+                           len(unita_anno), len(unita_acconto), detrazione, detrazione_acconto))
     for comune in sorted({r.comune for r in f24}):
         totale = sum(r.annua for r in f24 if r.comune == comune)
         if totale <= MINIMO_DA_CONTROLLARE:

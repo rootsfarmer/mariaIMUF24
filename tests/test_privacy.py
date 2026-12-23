@@ -8,6 +8,7 @@ Il test fallisce se trova, nei file del progetto:
 Se un contributo lo fa fallire, va corretto togliendo il dato: non si disattiva il test.
 """
 
+import hashlib
 import os
 import re
 from pathlib import Path
@@ -15,6 +16,9 @@ from pathlib import Path
 RADICE = Path(__file__).parent.parent
 CARTELLE_ESCLUSE = {".venv", ".git", "__pycache__", ".pytest_cache", "build", "dist"}
 ESTENSIONI_VIETATE = {".pdf", ".eml", ".msg", ".xml", ".p7m", ".docx", ".xlsx", ".amn"}
+
+# Unico PDF ammesso: il modello F24 vuoto dell'Agenzia delle Entrate, e solo se è proprio quel file.
+MODELLO_F24 = "54d19bde466846da94579ef7bf7609e20f70146401e9fc3df324861461146167"
 
 CODICE_FISCALE = re.compile(r"\b[A-Z]{6}\d{2}[A-EHLMPR-T]\d{2}[A-Z]\d{3}[A-Z]\b")
 EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
@@ -32,7 +36,8 @@ def file_del_progetto():
 
 
 def test_nessun_documento_di_clienti():
-    trovati = [str(p.relative_to(RADICE)) for p in file_del_progetto() if p.suffix.lower() in ESTENSIONI_VIETATE]
+    trovati = [str(p.relative_to(RADICE)) for p in file_del_progetto() if p.suffix.lower() in ESTENSIONI_VIETATE
+               and hashlib.sha256(p.read_bytes()).hexdigest() != MODELLO_F24]
     assert not trovati, f"Documenti da non pubblicare: {trovati}"
 
 

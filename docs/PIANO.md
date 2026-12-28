@@ -7,7 +7,8 @@
 | 0.3 | **Archivio dei clienti**: ricerca, anno nuovo, calcoli conservati. **Finestra PySide6**: Clienti, Calcolo, Aliquote, F24. **Ravvedimento**, versamenti già eseguiti, eredi. Condizioni di comodato e inagibilità, pensionati esteri | fatta, in collaudo |
 | 0.4 | Aliquote 2026 e 2027 dei comuni | prossima |
 | 0.5 | Dichiarazione IMU | da valutare |
-| 1.0 | Installatore Windows e pacchetto Linux, dopo il collaudo dell'acconto di giugno 2027 | |
+| 0.3.1 | Importazione guidata dei `.amn`. Installatore Windows `.msi`, senza Python e senza amministratore | fatta, in collaudo |
+| 1.0 | Pacchetto Linux, dopo il collaudo dell'acconto di giugno 2027 | |
 
 ## Decisioni
 

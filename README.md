@@ -5,7 +5,7 @@
 Programma libero e gratuito per calcolare l'**IMU** e le righe del modello **F24** (acconto e saldo),
 per Windows e Linux. Pensato per CAF, studi e cittadini. Dedicato a Maria Linciano.
 
-> Versione 0.3, in collaudo. Controllare dati, aliquote e scadenze prima di pagare.
+> Versione 0.3.1, in collaudo. Controllare dati, aliquote e scadenze prima di pagare.
 
 ## Cosa fa
 
@@ -32,7 +32,12 @@ Non fa ancora: la dichiarazione IMU e le regole di Trento, Bolzano e Friuli Vene
 
 ## Installazione
 
-Serve Python 3.11 o successivo. Dalla cartella del programma, su Windows:
+**Windows, senza Python**: scaricare il file `.msi` dalle
+[versioni pubblicate](https://github.com/rootsfarmer/mariaIMUF24/releases/latest) e aprirlo. Si installa per il solo utente, senza essere
+amministratore, con le icone sul desktop e nel menu Start. Una versione nuova sostituisce la vecchia. Togliendo il
+programma l'archivio dei clienti resta dov'è. Il file si crea con [installatore/crea_msi.py](installatore/crea_msi.py).
+
+**Dal codice**, su Windows e Linux: serve Python 3.11 o successivo. Dalla cartella del programma, su Windows:
 
 ```
 py -m venv .venv

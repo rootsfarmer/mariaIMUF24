@@ -5,24 +5,30 @@
 Programma libero e gratuito per calcolare l'**IMU** e le righe del modello **F24** (acconto e saldo),
 per Windows e Linux. Pensato per CAF, studi e cittadini. Dedicato a Maria Linciano.
 
-> Versione 0.2, in collaudo. Controllare dati, aliquote e scadenze prima di pagare.
+> Versione 0.3, in collaudo. Controllare dati, aliquote e scadenze prima di pagare.
 
 ## Cosa fa
 
 - Calcola l'IMU dal 2020 (L. 160/2019) per fabbricati, terreni e aree fabbricabili, con quota,
-  mesi di possesso, abitazione principale e pertinenze, comodato, canone concordato, immobili
-  inagibili o storici, fabbricati rurali strumentali e gruppo D diviso tra Stato e Comune.
+  mesi di possesso, abitazione principale e pertinenze, comodato ai familiari, canone concordato, immobili
+  inagibili o storici, pensionati residenti all'estero, terreni e immobili esenti, fabbricati rurali strumentali e gruppo D diviso tra Stato e Comune.
 - Prepara le righe F24 per comune e codice tributo. L'acconto usa l'aliquota dell'anno prima,
   il saldo è a conguaglio.
+- Applica le riduzioni per comodato, inagibilità e pensionati esteri **solo se sono confermate tutte le condizioni**
+  di legge, elencate a una a una.
+- **Ravvedimento**: dal giorno del pagamento calcola sanzione ridotta e interessi, tiene conto di quanto è già
+  stato versato e degli eredi, che pagano solo gli interessi.
 - **Stampa l'F24 semplificato in PDF** sul modello ufficiale, con le due copie, pronto da firmare e pagare
   in banca, posta o tabaccheria.
 - **Non inventa le aliquote**: se manca la delibera il calcolo si ferma e lo dice.
 - Legge i vecchi file `.amn` del sito amministrazionicomunali.it, senza modificarli.
+- **Archivio dei clienti**: una cartella per cliente, ricerca per nome o codice fiscale, passaggio
+  all'anno nuovo, ogni calcolo e ogni F24 conservati.
+- **Finestra** con quattro schede: Clienti, Calcolo, Aliquote, F24.
 - Può essere usato direttamente da un'IA, con risultati anonimi in modo predefinito.
 - Non si collega a internet e non raccoglie dati.
 
-Non fa ancora: il ravvedimento, i versamenti già eseguiti, i pensionati
-residenti all'estero, le regole di Trento, Bolzano e Friuli Venezia Giulia. Vedi [docs/PIANO.md](docs/PIANO.md).
+Non fa ancora: la dichiarazione IMU e le regole di Trento, Bolzano e Friuli Venezia Giulia. Vedi [docs/PIANO.md](docs/PIANO.md).
 
 ## Installazione
 
@@ -30,28 +36,44 @@ Serve Python 3.11 o successivo. Dalla cartella del programma, su Windows:
 
 ```
 py -m venv .venv
-.venv\Scripts\python -m pip install -e ".[pdf]"
+.venv\Scripts\python -m pip install -e ".[pdf,gui]"
 ```
 
 Su Linux (su Ubuntu serve anche il pacchetto `python3-venv`):
 
 ```
 python3 -m venv ~/venv-mariaimuf24
-~/venv-mariaimuf24/bin/python -m pip install -e ".[pdf]"
+~/venv-mariaimuf24/bin/python -m pip install -e ".[pdf,gui]"
 ```
 
-Senza `[pdf]` funziona tutto tranne la stampa dell'F24.
+`pdf` serve per stampare l'F24, `gui` per la finestra. Senza, il resto funziona dal terminale.
 
 ## Uso
 
-Su Windows doppio clic su `avvia_mariaimuf24.bat`, su Linux `bash avvia_mariaimuf24.sh`. Oppure:
+Su Windows doppio clic su `avvia_mariaimuf24.bat`, su Linux `bash avvia_mariaimuf24.sh`: si apre la finestra,
+oppure un menu nel terminale se la finestra non è installata.
+
+1. **Clienti**: la prima volta scegliere la cartella dell'archivio, poi importare i vecchi file `.amn` o creare
+   un cliente. «Prepara il 2027» crea il caso dell'anno dal calcolo più recente.
+2. **Calcolo**: controllare le note, gli immobili e il contribuente. Il totale si aggiorna mentre si scrive.
+3. **Aliquote**: aggiungere una volta l'aliquota di un comune, con la delibera. Vale per tutti i clienti.
+4. **F24**: scegliere acconto, saldo o tutto insieme e il giorno del pagamento, poi creare il PDF. Dopo la scadenza il
+   ravvedimento si aggiunge da solo. Se una parte è già pagata, scriverla nella colonna «Già versato».
+
+Dal terminale:
 
 ```
 mariaimuf24 calcola esempi/casa_e_terreno.toml
 mariaimuf24 calcola caso.toml --salva calcolo.json      # conserva il calcolo completo
 mariaimuf24 f24 caso.toml --rata acconto                # crea il PDF accanto al caso (o saldo, o unica)
+mariaimuf24 f24 caso.toml --rata acconto --pagamento 10/07/2027     # in ritardo, con il ravvedimento
+mariaimuf24 ravvedimento 250,00 16/06/2026 --pagamento 28/12/2026   # su un importo qualsiasi
 mariaimuf24 calcola caso.toml --json --anonimo          # senza nome né descrizioni
 mariaimuf24 importa vecchio.amn -o caso.toml --anno 2027
+mariaimuf24 clienti scegli CARTELLA                     # dove tenere l'archivio, una volta sola
+mariaimuf24 clienti importa CARTELLA_VECCHI_AMN         # copia ogni .amn nella cartella del suo cliente
+mariaimuf24 clienti cerca rossi
+mariaimuf24 clienti anno-nuovo 2027 rossi mario
 mariaimuf24 verifica-archivio CARTELLA                  # ricalcola i .amn e conta le differenze
 ```
 
@@ -62,18 +84,46 @@ Con `--anno` si riportano gli immobili di un vecchio file a un anno nuovo. Le ve
 portano dietro e le note elencano che cosa controllare. Il vecchio sito non distingueva A/2 da A/3 e
 simili: la categoria va completata.
 
+## Archivio dei clienti
+
+Una cartella per cliente, con file che si aprono anche senza il programma: `2027.toml` è il caso, poi i calcoli
+in `.json`, gli F24 in `.pdf` e le copie dei vecchi `.amn`. Quando si salva un caso, la versione di prima resta in
+`versioni`. Il programma non cancella niente. Se due computer modificano lo stesso caso, il secondo viene avvisato e
+non sovrascrive. L'archivio contiene dati personali: tenerlo fuori dalla cartella del programma, con copie di sicurezza.
+
+Con l'anno nuovo si riportano solo gli immobili ancora posseduti a fine anno. L'aliquota scritta a mano nel caso
+diventa quella dell'acconto. Le note dicono che cosa verificare.
+
 ## F24
 
 Servono almeno codice fiscale e cognome in `[contribuente]`. Con più di 10 righe si creano più fogli,
-ognuno un F24 da pagare. Restano vuoti, da scrivere a mano se servono: firma, IBAN, immobili variati,
-identificativo operazione, codice fiscale dell'erede o tutore. La rateazione resta vuota, come indicano le
-avvertenze ufficiali per l'IMU. Se la scadenza è passata il programma avvisa che serve il ravvedimento.
+ognuno un F24 da pagare. Se firma un erede, un tutore o un curatore si aggiungono `coobbligato` (il suo codice
+fiscale) e `codice_coobbligato` (07, 02 o 03). Restano vuoti, da scrivere a mano se servono: firma, IBAN e
+identificativo operazione. La rateazione resta vuota, come indicano le avvertenze ufficiali per l'IMU.
+
+## Ravvedimento
+
+Senza `--pagamento` vale il giorno di oggi. Sanzione e interessi si sommano all'imposta, nella stessa riga e con lo
+stesso codice, e la casella «ravv.» viene barrata. Se acconto e saldo sono in ritardo si creano due righe, perché i
+giorni sono diversi. Gli importi già pagati si scrivono nel caso:
+
+```
+[[versamenti]]
+rata = "acconto"
+comune = "F604"
+tributo = "3918"
+importo = 200.00
+```
+
+Con `--erede` si calcolano solo gli interessi (art. 8 D.Lgs. 472/1997). Con `--schema-di-atto` la sanzione è un sesto, per
+chi ha già ricevuto lo schema di atto. Il ravvedimento non è possibile se il Comune ha già contestato la violazione.
 
 ## Aliquote dei comuni
 
 Una tabella per comune in [src/mariaimuf24/dati/aliquote](src/mariaimuf24/dati/aliquote), con il codice
 catastale come nome del file, le aliquote in per mille e la delibera di ogni anno. Le proprie tabelle
-si possono tenere in un'altra cartella, con `--aliquote CARTELLA`. In alternativa si scrivono
+si possono tenere in un'altra cartella, con `--aliquote CARTELLA`; quelle inserite nella finestra stanno in `_aliquote`
+dentro l'archivio dei clienti. Per lo stesso anno hanno la precedenza. In alternativa si scrivono
 `aliquota` e `aliquota_acconto` nel caso.
 
 Se la delibera dell'anno non c'è ancora, il saldo è calcolato con l'aliquota dell'anno prima e
@@ -86,9 +136,9 @@ pip install -e ".[mcp,pdf]"
 claude mcp add mariaimuf24 -- mariaimuf24-mcp
 ```
 
-Strumenti: `calcola_imu`, `stampa_f24` e `importa_amn`. Il calcolo avviene sul computer. All'IA arrivano comune,
-categorie, quote e importi, non i dati del contribuente né le descrizioni, salvo richiesta con
-`anonimo=False`.
+Strumenti: `calcola_imu`, `stampa_f24`, `importa_amn`, `cerca_cliente` e `prepara_anno`. Il calcolo avviene sul
+computer. All'IA arrivano comune, categorie, quote e importi, non i dati del contribuente né le descrizioni, salvo
+richiesta con `anonimo=False`. Fanno eccezione gli ultimi due: mostrano il nome del cliente cercato e i suoi file.
 
 ## Regole di calcolo
 

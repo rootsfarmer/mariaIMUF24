@@ -15,6 +15,13 @@ if (( $# )); then
     exec "$programma" "$@"
 fi
 
+# Se la finestra è installata e c'è uno schermo si apre quella. Con MARIAIMUF24_TESTO=1 si resta nel terminale.
+finestra="$(dirname -- "$programma")/mariaimuf24-finestra"
+if [[ -z "${MARIAIMUF24_TESTO:-}" && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" && -x "$finestra" ]] \
+    && "$(dirname -- "$programma")/python" -c "import PySide6.QtWidgets" 2>/dev/null; then
+    exec "$finestra"
+fi
+
 leggi() {
     IFS= read -r -p "$1" risposta || return 1
     case "$risposta" in

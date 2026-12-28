@@ -41,6 +41,8 @@ class RigaImmobile:
     detrazione: Decimal
     detrazione_acconto: Decimal
     motivo_esenzione: str = ""
+    ridotta: bool = False       # base al 50%
+    misura: Fraction = Fraction(1)  # parte dell'imposta dovuta: canone concordato, pensionato estero
 
 
 @dataclass
@@ -82,7 +84,7 @@ def scadenza(anno: int, rata: str) -> date:
     return giorno
 
 
-def base_imponibile(i: Immobile) -> Fraction:
+def base_imponibile(i: Immobile, dimezzata: bool = False) -> Fraction:
     """La rendita rivalutata non si arrotonda prima di applicare il moltiplicatore."""
     if i.valore is not None:
         base = Fraction(i.valore)
@@ -90,7 +92,7 @@ def base_imponibile(i: Immobile) -> Fraction:
         base = Fraction(i.reddito_dominicale) * valore("rivalutazione", "terreni") * moltiplicatore("terreno")
     else:
         base = Fraction(i.rendita) * valore("rivalutazione", "fabbricati") * moltiplicatore(i.categoria)
-    if i.uso == "comodato" or i.riduzione:
+    if dimezzata:
         base *= valore("riduzioni", "base_dimezzata")
     return base
 
@@ -99,7 +101,7 @@ def imposta(base: Fraction, per_mille: Fraction, quota: Fraction, mesi: int) -> 
     return base * per_mille / 1000 * quota * mesi / 12
 
 
-def _classifica(i: Immobile, di_lusso: bool) -> tuple[str, str]:
+def _classifica(i: Immobile, di_lusso: bool, agevolato: bool) -> tuple[str, str]:
     """Fattispecie nella tabella delle aliquote e codice tributo."""
     if i.categoria == "terreno":
         return "terreni", "3914"
@@ -113,7 +115,7 @@ def _classifica(i: Immobile, di_lusso: bool) -> tuple[str, str]:
         return "abitazione_lusso", "3912"
     if i.categoria.startswith("D"):
         return "gruppo_d", "D"  # diviso fra 3925 e 3930
-    return ("comodato" if i.uso == "comodato" else "altri_fabbricati"), "3918"
+    return ("comodato" if i.uso == "comodato" and agevolato else "altri_fabbricati"), "3918"
 
 
 def _esenzione(i: Immobile, anno: int, di_lusso: bool) -> str:
@@ -126,6 +128,45 @@ def _esenzione(i: Immobile, anno: int, di_lusso: bool) -> str:
     if i.uso == "beni_merce" and anno >= valore("beni_merce", "esenti_dal"):
         return "fabbricato costruito per la vendita (c. 751)"
     return ""
+
+
+def _altre_abitazioni(n: int, caso: Caso) -> list[int]:
+    """Abitazioni che tolgono la riduzione del comodato: tutte, tranne quella in cui abita chi dà la casa
+    (c. 747, lett. c). Contano solo i periodi in cui i due possessi si sovrappongono."""
+    questo, trovate = caso.immobili[n - 1], []
+    for k, i in enumerate(caso.immobili, 1):
+        dello_stesso = all(x.stesso_immobile for x in caso.immobili[min(k, n):max(k, n)])
+        if k == n or dello_stesso or not i.categoria.startswith("A") or i.categoria == "A/10" or i.uso == "rurale_strumentale":
+            continue
+        if i.uso == "abitazione_principale" and i.comune == questo.comune and i.categoria not in LUSSO:
+            continue
+        if _insieme(i, questo, caso.anno):
+            trovate.append(k)
+    return trovate
+
+
+def _insieme(a: Immobile, b: Immobile, anno: int) -> bool:
+    if a.mesi_acconto is None and b.mesi_acconto is None:
+        inizio, fine = date(anno, 1, 1), date(anno, 12, 31)
+        return max(a.dal or inizio, b.dal or inizio) <= min(a.al or fine, b.al or fine)
+    return any(x and y for x, y in zip(a.mesi(anno), b.mesi(anno)))
+
+
+def _spetta(n: int, caso: Caso, avvisi: list[str]) -> bool:
+    """Se comodato, inagibilità e pensionato estero hanno tutte le condizioni. Altrimenti si paga l'imposta intera."""
+    i = caso.immobili[n - 1]
+    nome = {"comodato": "comodato", "inagibile": "inagibilità", "pensionato_estero": "pensionato estero"}.get(i.caso_condizionato)
+    if nome is None:
+        return True
+    mancanti = i.condizioni_mancanti()
+    if mancanti:
+        avvisi.append(f"Immobile {n}: riduzione per {nome} NON applicata. Da confermare: " + "; ".join(mancanti) + ".")
+        return False
+    if i.uso == "comodato" and i.categoria.startswith("A") and (altre := _altre_abitazioni(n, caso)):
+        avvisi.append(f"Immobile {n}: riduzione per comodato NON applicata, perché nel caso ci sono altre abitazioni (immobile "
+                      f"{', '.join(map(str, altre))}). Se sono state possedute in periodi diversi indicare le date (c. 747, lett. c).")
+        return False
+    return True
 
 
 def _abitazione_di_lusso(caso: Caso, avvisi: list[str]) -> bool:
@@ -164,7 +205,10 @@ def _aliquote(n: int, i: Immobile, anno: int, fattispecie: str, cartella, avvisi
                          "Aggiungerla alla tabella del comune con la delibera, o scrivere `aliquota` nel caso.")
     if attuale is None:
         avvisi.append(f"Immobile {n}: manca l'aliquota {anno} del comune {i.comune}. Il saldo è PROVVISORIO, "
-                      f"calcolato con l'aliquota {anno - 1}: rifarlo con la delibera {anno}.")
+                      f"calcolato con l'aliquota {anno - 1}: rifarlo con la delibera {anno}, pubblicata dal Ministero "
+                      "entro il 28 ottobre. Se il comune non la pubblica valgono le aliquote di base (c. 767)."
+                      if anno >= 2025 else f"Immobile {n}: manca l'aliquota {anno} del comune {i.comune}. Il saldo è "
+                      f"PROVVISORIO, calcolato con l'aliquota {anno - 1}: rifarlo con la delibera {anno}.")
         attuale = precedente
     elif precedente is None:
         avvisi.append(f"Immobile {n}: manca l'aliquota {anno - 1} del comune {i.comune}. L'acconto usa quella "
@@ -188,7 +232,10 @@ def calcola(caso: Caso, cartella_aliquote=None) -> Risultato:
 
 def _calcola_immobile(n, caso, di_lusso, residuo, cartella, avvisi) -> RigaImmobile:
     i = caso.immobili[n - 1]
-    mesi, base = i.mesi(caso.anno), base_imponibile(i)
+    motivo = _esenzione(i, caso.anno, di_lusso)
+    spetta = not motivo and _spetta(n, caso, avvisi)
+    ridotta = spetta and (i.uso == "comodato" or i.riduzione is not None)
+    mesi, base = i.mesi(caso.anno), base_imponibile(i, ridotta)
     zero = Decimal("0.00")
     if i.categoria in ("A", "D"):
         avvisi.append(f"Immobile {n}: completare la categoria catastale, ora c'è solo il gruppo {i.categoria}.")
@@ -196,18 +243,20 @@ def _calcola_immobile(n, caso, di_lusso, residuo, cartella, avvisi) -> RigaImmob
         avvisi.append(f"Immobile {n}: categoria D/10. Se è un rurale strumentale indicare uso = \"rurale_strumentale\".")
     if i.riduzione == "inagibile_o_storico":
         avvisi.append(f"Immobile {n}: base dimezzata nel vecchio archivio. Verificare il motivo e che valga ancora.")
-    motivo = _esenzione(i, caso.anno, di_lusso)
     if motivo:
         return RigaImmobile(n, i, base, mesi, None, None, None, zero, zero, zero, zero, motivo)
-    fattispecie, tributo = _classifica(i, di_lusso)
+    fattispecie, tributo = _classifica(i, di_lusso, spetta)
     attuale, precedente = _aliquote(n, i, caso.anno, fattispecie, cartella, avvisi)
     if tributo == "D" and min(attuale.per_mille, precedente.per_mille) < valore("aliquote_per_mille", "quota_stato_d"):
         raise ErroreCaso(f"Immobile {n}: per il gruppo D l'aliquota non può essere sotto il 7,6 per mille (c. 753).")
     annua = imposta(base, attuale.per_mille, i.quota, sum(mesi))
     acconto = imposta(base, precedente.per_mille, i.quota, mesi[0])
+    misura = Fraction(1)
     if i.uso == "concordato":
-        annua *= valore("riduzioni", "canone_concordato")
-        acconto *= valore("riduzioni", "canone_concordato")
+        misura = valore("riduzioni", "canone_concordato")
+    elif i.uso == "pensionato_estero" and spetta:
+        misura = valore("pensionati_esteri", "misura_2022" if caso.anno == 2022 else "misura")
+    annua, acconto = annua * misura, acconto * misura
     usata = usata_acconto = Fraction(0)
     if tributo == "3912":
         if i.uso == "abitazione_principale":
@@ -219,7 +268,8 @@ def _calcola_immobile(n, caso, di_lusso, residuo, cartella, avvisi) -> RigaImmob
         residuo[1] -= usata_acconto
         annua, acconto = annua - usata, acconto - usata_acconto
     return RigaImmobile(n, i, base, mesi, attuale, precedente, tributo,
-                        centesimi(annua), centesimi(acconto), centesimi(usata), centesimi(usata_acconto))
+                        centesimi(annua), centesimi(acconto), centesimi(usata), centesimi(usata_acconto),
+                        ridotta=ridotta, misura=misura)
 
 
 def _quota_stato(r: RigaImmobile) -> tuple[Decimal, Decimal]:

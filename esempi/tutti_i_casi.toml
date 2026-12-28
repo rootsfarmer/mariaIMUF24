@@ -26,13 +26,14 @@ comune = "F604"
 categoria = "A/3"
 rendita = 400.00
 uso = "comodato"
+condizioni = ["familiare", "contratto", "residenza", "una_casa"]
 aliquota = 10.6
 aliquota_acconto = 10.6
 
 [[immobili]]
-descrizione = "Casa affittata a canone concordato"
+descrizione = "Pertinenza affittata a canone concordato"
 comune = "F604"
-categoria = "A/4"
+categoria = "C/2"
 rendita = 300.00
 uso = "concordato"
 aliquota = 10.6
@@ -60,5 +61,6 @@ comune = "F604"
 categoria = "C/2"
 rendita = 90.00
 riduzione = "inagibile"
+condizioni = ["accertata", "non_usato"]
 aliquota = 10.6
 aliquota_acconto = 10.6

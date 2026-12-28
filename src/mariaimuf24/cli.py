@@ -1,20 +1,25 @@
-"""Riga di comando: importa, calcola, f24, verifica-archivio."""
+"""Riga di comando: importa, calcola, f24, ravvedimento, clienti, verifica-archivio."""
 from __future__ import annotations
 
 import argparse
 import os
 import sys
 from collections import Counter
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 from . import DEDICA, NOME, __version__
 from .amn import caso_da_amn, confronta, leggi_amn
+from .archivio import (aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto, cerca_clienti, conserva_calcolo,
+                       conserva_f24, e_in_archivio, importa_archivio, scegli_archivio)
 from .calcolo import calcola
+from .campi import data, numero
 from .caso import in_toml, leggi_caso, scrivi_nuovo
 from .errori import descrizione
 from .f24 import RATE, note_di_stampa, scrivi_f24
-from .resoconto import AVVERTENZA, LINK_DONAZIONI, in_json, in_testo
+from .ravvedimento import Pagamento, ravvedi
+from .resoconto import AVVERTENZA, LINK_DONAZIONI, euro, in_json, in_testo, prospetto
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -37,14 +42,42 @@ def _parser() -> argparse.ArgumentParser:
 
     f = s.add_parser("f24", help="stampa in PDF il modello F24 semplificato di un caso TOML")
     f.add_argument("caso")
-    f.add_argument("--rata", choices=RATE, required=True, help="unica: acconto e saldo insieme, entro la scadenza di giugno")
+    f.add_argument("--rata", choices=RATE, required=True, help="unica: acconto e saldo insieme")
+    f.add_argument("--variati", action="store_true", help="barra la casella «immobili variati»")
+    _come_si_paga(f)
     f.add_argument("-o", "--uscita", help="nuovo file PDF, mai sovrascritto (altrimenti accanto al caso)")
     f.add_argument("--aliquote", metavar="CARTELLA", help="cartella con le proprie tabelle dei comuni")
+
+    x = s.add_parser("ravvedimento", help="sanzione e interessi su un importo qualsiasi, senza un caso")
+    x.add_argument("importo", type=numero, help="imposta non versata, es. 250,00")
+    x.add_argument("scadenza", type=data, help="giorno della scadenza, es. 16/06/2026")
+    _come_si_paga(x)
+
+    k = s.add_parser("clienti", help="archivio dei clienti: cartella, ricerca, vecchi .amn, anno nuovo")
+    k.add_argument("--archivio", metavar="CARTELLA", help="cartella dei clienti (altrimenti quella ricordata)")
+    azioni = k.add_subparsers(dest="azione", required=True)
+    x = azioni.add_parser("scegli", help="ricorda su questo computer la cartella dei clienti")
+    x.add_argument("cartella")
+    x = azioni.add_parser("cerca", help="elenca i clienti e i loro file")
+    x.add_argument("testo", nargs="*")
+    x = azioni.add_parser("importa", help="copia tutti i vecchi .amn nelle cartelle dei clienti")
+    x.add_argument("origine")
+    x.add_argument("--elenco", action="store_true", help="mostra i file non leggibili (dati personali)")
+    x = azioni.add_parser("anno-nuovo", help="prepara il caso di un anno dal calcolo più recente del cliente")
+    x.add_argument("anno", type=int)
+    x.add_argument("testo", nargs="+", help="nome o codice fiscale, deve indicare un solo cliente")
 
     v = s.add_parser("verifica-archivio", help="ricalcola tutti i .amn di una cartella e conta le differenze")
     v.add_argument("cartella")
     v.add_argument("--elenco", action="store_true", help="mostra anche i nomi dei file con differenze (dati personali)")
     return p
+
+
+def _come_si_paga(p) -> None:
+    p.add_argument("--pagamento", type=data, default=date.today(), metavar="GG/MM/AAAA",
+                   help="giorno del pagamento, altrimenti oggi. Dopo la scadenza si aggiunge il ravvedimento")
+    p.add_argument("--erede", action="store_true", help="paga un erede: solo interessi, nessuna sanzione")
+    p.add_argument("--schema-di-atto", action="store_true", help="il Comune ha già mandato lo schema di atto")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -53,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
             flusso.reconfigure(encoding="utf-8")
     a = _parser().parse_args(argv)
     try:
-        return {"importa": _importa, "calcola": _calcola, "f24": _f24, "verifica-archivio": _verifica}[a.comando](a)
+        return {"importa": _importa, "calcola": _calcola, "f24": _f24, "ravvedimento": _ravvedimento, "clienti": _clienti, "verifica-archivio": _verifica}[a.comando](a)
     except (OSError, ValueError) as errore:
         print(f"Errore: {descrizione(errore, getattr(a, 'anonimo', False))}", file=sys.stderr)
         return 2
@@ -73,23 +106,64 @@ def _importa(a) -> int:
 
 
 def _calcola(a) -> int:
-    r = calcola(leggi_caso(a.caso), a.aliquote)
+    r = calcola(leggi_caso(a.caso), a.aliquote or aliquote_dello_studio())
     if a.salva:
         scrivi_nuovo(a.salva, in_json(r) + "\n")
+    elif e_in_archivio(a.caso, archivio_scelto()):
+        conserva_calcolo(Path(a.caso).parent, r)
     print(in_json(r, a.anonimo) if a.json else in_testo(r, a.anonimo))
     return 0
 
 
+def _ravvedimento(a) -> int:
+    x = ravvedi(a.importo, a.scadenza, a.pagamento, a.erede, a.schema_di_atto)
+    print(f"Giorni di ritardo: {x.giorni}\nImposta: {euro(a.importo)}\nSanzione: {euro(x.sanzione)}\n"
+          f"Interessi: {euro(x.interessi)}\nTotale: {euro(a.importo + x.sanzione + x.interessi)}")
+    return 0
+
+
 def _f24(a) -> int:
-    r = calcola(leggi_caso(a.caso), a.aliquote)
+    come = Pagamento(a.pagamento, a.erede, a.schema_di_atto, a.variati)
+    r = calcola(leggi_caso(a.caso), a.aliquote or aliquote_dello_studio())
     caso = Path(a.caso)
-    uscita = a.uscita or caso.with_name(f"{caso.stem}_F24_{r.caso.anno}_{a.rata}.pdf")
-    fogli = scrivi_f24(r, a.rata, uscita)
+    if a.uscita is None and e_in_archivio(caso, archivio_scelto()):
+        uscita, fogli = conserva_f24(caso.parent, r, a.rata, come)
+    else:
+        uscita = a.uscita or caso.with_name(f"{caso.stem}_F24_{r.caso.anno}_{a.rata}.pdf")
+        fogli = scrivi_f24(r, a.rata, uscita, come)
     print(f"F24 salvato in {uscita}" + (f": {fogli} fogli, da pagare tutti." if fogli > 1 else "."))
-    print("\nDA CONTROLLARE")
-    for n in note_di_stampa(r, a.rata):
+    print(f"\n{prospetto(r, a.rata, come)}\n\nDA CONTROLLARE")
+    for n in note_di_stampa(r, a.rata, come):
         print(f"- {n}")
     print(f"\n{AVVERTENZA}")
+    return 0
+
+
+def _clienti(a) -> int:
+    if a.azione == "scegli":
+        print(f"Archivio dei clienti: {scegli_archivio(a.cartella)}")
+        return 0
+    archivio = apri_archivio(a.archivio)
+    if a.azione == "importa":
+        esito = importa_archivio(a.origine, archivio)
+        print(f"Copiati {esito.copiati} file, già presenti {esito.presenti}, non leggibili {len(esito.non_letti)}. "
+              f"Clienti in archivio: {len(cerca_clienti(archivio))}.")
+        if a.elenco:
+            print(*(f"- {p}: {motivo}" for p, motivo in esito.non_letti), sep="\n")
+        return 0
+    trovati = cerca_clienti(archivio, " ".join(a.testo))
+    if a.azione == "cerca":
+        for c in trovati:
+            print(c.cartella)
+            if len(trovati) <= 5:
+                print(*(f"    {d.percorso.name}" for d in c.documenti()), sep="\n")
+        print(f"Clienti trovati: {len(trovati)}.")
+        return 0
+    if len(trovati) != 1:
+        raise ValueError(f"Clienti trovati: {len(trovati)}. Scrivere il nome completo o il codice fiscale.")
+    nuovo, note = anno_nuovo(trovati[0], a.anno)
+    print(f"Caso creato: {nuovo}\n\nDA CONTROLLARE")
+    print(*(f"- {n}" for n in note), sep="\n")
     return 0
 
 

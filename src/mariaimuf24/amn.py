@@ -19,7 +19,7 @@ from functools import cache
 from pathlib import Path
 
 from .calcolo import base_imponibile, centesimi, imposta
-from .caso import Immobile
+from .caso import SCHEMA, Immobile
 from .errori import ErroreCaso
 from .norme import CARTELLA, CODICE_COMUNE, norme
 
@@ -193,9 +193,8 @@ def ricalcola(i: ImmobileAmn) -> Fraction:
         return Fraction(0)
     if i.categoria is None:
         raise ErroreCaso("categoria del vecchio sito non prevista")
-    nuovo = Immobile(comune=i.comune, categoria=i.categoria, riduzione="inagibile_o_storico" if i.dimezzata else None,
-                     **{_campo_importo(i.categoria): i.importo})
-    return imposta(base_imponibile(nuovo), Fraction(i.aliquota), Fraction(i.percentuale) / 100, i.mesi)
+    nuovo = Immobile(comune=i.comune, categoria=i.categoria, **{_campo_importo(i.categoria): i.importo})
+    return imposta(base_imponibile(nuovo, i.dimezzata), Fraction(i.aliquota), Fraction(i.percentuale) / 100, i.mesi)
 
 
 def confronta(f: FileAmn) -> list[tuple[Decimal, Decimal]]:
@@ -216,7 +215,7 @@ def caso_da_amn(f: FileAmn, nuovo_anno: int | None = None) -> tuple[dict, list[s
     note, immobili = [], []
     if nuovo_anno is None and anno < norme()["primo_anno"]:
         raise ErroreCaso(f"Il file riguarda il {anno}: il programma calcola dal {norme()['primo_anno']}. "
-                         "Per riportare gli immobili a un altro anno usare --anno.")
+                         "Per riportare gli immobili a un altro anno usare «Prepara» nella finestra, oppure --anno.")
     for n, i in enumerate(f.immobili, 1):
         ultimo = n == len(f.immobili) or f.immobili[n].periodo == 0
         if nuovo_anno and not ultimo:
@@ -261,4 +260,4 @@ def caso_da_amn(f: FileAmn, nuovo_anno: int | None = None) -> tuple[dict, list[s
     if diversi:
         note.append("importo ricalcolato diverso da quello salvato dal vecchio sito per gli immobili originali n. "
                     + ", ".join(map(str, diversi)))
-    return {"anno": anno, "contribuente": f.contribuente, "immobili": immobili}, note
+    return {"schema": SCHEMA, "anno": anno, "contribuente": f.contribuente, "immobili": immobili}, note

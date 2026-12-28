@@ -8,6 +8,7 @@ from fractions import Fraction
 from . import DEDICA, NOME, __version__
 from .calcolo import RigaImmobile, Risultato, centesimi
 from .norme import norme
+from .ravvedimento import Pagamento, voci
 
 LINK_DONAZIONI = "https://www.paypal.me/dentexita"
 AVVERTENZA = "Calcolo indicativo: controllare dati, aliquote e scadenze prima di pagare."
@@ -37,6 +38,8 @@ def dati(r: Risultato, anonimo: bool) -> dict:
         "tabelle_aggiornate_al": norme()["aggiornato"].isoformat(),
         "contribuente": None if anonimo else {k: str(v) for k, v in r.caso.contribuente.items()},
         "immobili": [], "f24": [],
+        "versamenti": [{"rata": v.rata, "comune": v.comune, "tributo": v.tributo, "importo": str(v.importo)}
+                       for v in r.caso.versamenti],
         "totale_acconto": r.totale_acconto, "totale_saldo": r.totale_saldo,
         "scadenza_acconto": r.scadenze[0].isoformat(), "scadenza_saldo": r.scadenze[1].isoformat(),
         "avvisi": r.avvisi, "avvertenza": AVVERTENZA,
@@ -45,7 +48,8 @@ def dati(r: Risultato, anonimo: bool) -> dict:
         i = x.immobile
         d["immobili"].append({
             "numero": x.numero, "descrizione": _nome(x, anonimo), "comune": i.comune, "categoria": i.categoria,
-            "uso": i.uso, "riduzione": i.riduzione, "base_imponibile": _numero(x.base).replace(",", "."),
+            "uso": i.uso, "riduzione": i.riduzione, "condizioni": list(i.condizioni), "base_dimezzata": x.ridotta,
+            "parte_dovuta": _numero(x.misura).replace(",", "."), "base_imponibile": _numero(x.base).replace(",", "."),
             "quota": str(i.quota), "mesi_acconto": x.mesi[0], "mesi_saldo": x.mesi[1],
             "aliquota_per_mille": x.aliquota and _numero(x.aliquota.per_mille).replace(",", "."),
             "aliquota_acconto_per_mille": x.aliquota and _numero(x.aliquota_acconto.per_mille).replace(",", "."),
@@ -80,9 +84,10 @@ def in_testo(r: Risultato, anonimo: bool = False) -> str:
         if x.motivo_esenzione:
             t.append(f"     Non dovuta: {_esenzione(x, anonimo)}")
             continue
-        concordato = " × 75% (canone concordato)" if i.uso == "concordato" else ""
-        t.append(f"     base {euro(x.base)} × {_numero(x.aliquota.per_mille)} per mille × quota "
-                 f"{_numero(i.quota * 100)}% × {sum(x.mesi)}/12{concordato} = {euro(x.annua)} euro")
+        nome = "canone concordato" if i.uso == "concordato" else "pensionato estero"
+        misura = f" × {_numero(x.misura * 100)}% ({nome})" if x.misura != 1 else ""
+        t.append(f"     base {euro(x.base)}{' già al 50%' if x.ridotta else ''} × {_numero(x.aliquota.per_mille)} per mille × quota "
+                 f"{_numero(i.quota * 100)}% × {sum(x.mesi)}/12{misura} = {euro(x.annua)} euro")
         if x.aliquota_acconto.per_mille != x.aliquota.per_mille:
             t.append(f"     acconto con l'aliquota del {r.caso.anno - 1}: {_numero(x.aliquota_acconto.per_mille)} per mille")
         if x.detrazione:
@@ -99,4 +104,19 @@ def in_testo(r: Risultato, anonimo: bool = False) -> str:
     if r.avvisi:
         t += ["", "DA CONTROLLARE"] + [f"  - {a}" for a in r.avvisi]
     t += ["", AVVERTENZA, f"Tabelle aggiornate al {norme()['aggiornato']:%d/%m/%Y}.", f"{NOME} {__version__} · {DEDICA}"]
+    return "\n".join(t)
+
+
+def prospetto(r: Risultato, rata: str, come: Pagamento = Pagamento()) -> str:
+    """Quanto si paga per una rata: imposta, già versato, sanzione e interessi. Senza dati del contribuente."""
+    t = [f"IMU {r.caso.anno}, " + {"unica": "acconto e saldo"}.get(rata, rata)
+         + (f", pagamento il {come.data:%d/%m/%Y}" if come.data else "")]
+    for v in voci(r, rata, come):
+        t.append(f"  {v.comune} {v.tributo} {v.rata}, scadenza {v.scadenza:%d/%m/%Y}: dovuti {euro(v.dovuto)}"
+                 + (f", già versati {euro(v.versato)}" if v.versato is not None else ""))
+        if v.ritardo.giorni and v.residuo:
+            t.append(f"     ravvedimento, {v.ritardo.giorni} giorni di ritardo: imposta {euro(v.residuo)}"
+                     f" + sanzione {_numero(v.ritardo.percentuale)[:7]}% {euro(v.ritardo.sanzione)}"
+                     f" + interessi {euro(v.ritardo.interessi)}")
+        t.append(f"     da pagare: {v.totale} euro")
     return "\n".join(t)

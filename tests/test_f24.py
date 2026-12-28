@@ -9,7 +9,7 @@ from mariaimuf24.calcolo import calcola
 from mariaimuf24.caso import caso_da_dati
 from mariaimuf24.cli import main
 from mariaimuf24.errori import ErroreCaso
-from mariaimuf24.f24 import carattere_di_controllo, note_di_stampa, righe_della_rata, scrivi_f24
+from mariaimuf24.f24 import carattere_di_controllo, righe_della_rata, scrivi_f24
 
 CF = "SMPNTN50C25F604"
 CF += carattere_di_controllo(CF)
@@ -90,24 +90,19 @@ def test_nulla_da_versare():
         righe_della_rata(risultato({"dal": date(2027, 9, 1)}), "acconto")
 
 
-def test_scadenza_passata():
-    r = risultato()
-    assert any("ravvedimento" in n for n in note_di_stampa(r, "acconto", date(2027, 6, 17)))
-    assert not any("ravvedimento" in n for n in note_di_stampa(r, "acconto", date(2027, 6, 16)))
-    assert not any("ravvedimento" in n for n in note_di_stampa(r, "saldo", date(2027, 6, 17)))
-
-
 def test_comando_e_server(tmp_path, capsys):
     pytest.importorskip("reportlab")
     caso = tmp_path / "caso.toml"
     caso.write_text(f'schema = 1\nanno = 2027\n[contribuente]\ncodice_fiscale = "{CF}"\ncognome = "Esempio"\n[[immobili]]\n'
                     'comune = "F604"\ncategoria = "A/3"\nrendita = 500\naliquota = 10.6\naliquota_acconto = 10.6\n',
                     encoding="utf-8")
-    assert main(["f24", str(caso), "--rata", "acconto"]) == 0
+    assert main(["f24", str(caso), "--rata", "acconto", "--pagamento", "16/06/2027"]) == 0
     assert (tmp_path / "caso_F24_2027_acconto.pdf").is_file() and "Firmare" in capsys.readouterr().out
     pytest.importorskip("mcp")
     from mariaimuf24.server_mcp import stampa_f24
 
-    testo = stampa_f24(str(caso), str(tmp_path / "ia.pdf"), "saldo")
+    prova = stampa_f24(str(caso), "acconto", pagamento="10/07/2027", solo_prospetto=True)
+    assert "24 giorni di ritardo" in prova and "da pagare: 452" in prova and not (tmp_path / "ia.pdf").exists()
+    testo = stampa_f24(str(caso), "saldo", str(tmp_path / "ia.pdf"), pagamento="16/12/2027")
     assert "445 euro" in testo and "ESEMPIO" not in testo.upper() and CF not in testo
-    assert stampa_f24(str(caso), str(tmp_path / "ia.pdf"), "saldo").startswith("Errore: Il file esiste già")
+    assert stampa_f24(str(caso), "saldo", str(tmp_path / "ia.pdf"), pagamento="16/12/2027").startswith("Errore: Il file esiste già")

@@ -10,6 +10,13 @@ if not exist "%PROGRAMMA%" (
     exit /b 1
 )
 
+REM Se la finestra e' installata si apre quella. Con MARIAIMUF24_TESTO=1 si resta qui.
+if defined MARIAIMUF24_TESTO goto chiedi
+if not exist "%~dp0.venv\Lib\site-packages\PySide6" goto chiedi
+if not exist "%~dp0.venv\Scripts\mariaimuf24-finestra.exe" goto chiedi
+start "" "%~dp0.venv\Scripts\mariaimuf24-finestra.exe"
+exit /b 0
+
 :chiedi
 echo.
 echo ========================================================================

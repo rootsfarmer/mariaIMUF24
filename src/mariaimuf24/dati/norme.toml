@@ -1,8 +1,8 @@
 # Regole nazionali dell'IMU (L. 27/12/2019 n. 160, art. 1, commi 739-783).
-# Testo letto in Gazzetta Ufficiale nella versione originaria del 30/12/2019: le modifiche
-# successive vanno controllate su Normattiva. Aggiornare ogni anno, con la fonte.
+# Testo vigente letto su Normattiva il 28/12/2026, anche nella versione in vigore dal 01/01/2027:
+# i commi da 740 a 767, quelli del calcolo, sono uguali. Ricontrollare ogni anno, con la fonte.
 
-aggiornato = 2026-12-23
+aggiornato = 2026-12-28
 primo_anno = 2020        # prima del 2020 l'imposta aveva regole diverse (IMU e TASI separate)
 
 [rivalutazione]          # commi 745 e 746
@@ -38,7 +38,8 @@ annua = { valore = 200, fonte = "art. 1, c. 749, L. 160/2019" }
 [beni_merce]             # fabbricati costruiti e destinati alla vendita dall'impresa costruttrice
 esenti_dal = { valore = 2022, fonte = "art. 1, c. 751, L. 160/2019" }
 
-[scadenze]               # comma 762. Sabato e domenica: primo giorno lavorativo successivo.
+[scadenze]               # comma 762. Sabato e domenica: primo giorno lavorativo successivo
+# (art. 18, c. 1, D.Lgs. 241/1997 fino al 2026; art. 8, c. 1, D.Lgs. 33/2025 dal 01/01/2027, art. 243).
 acconto = { mese = 6, giorno = 16, fonte = "art. 1, c. 762, L. 160/2019" }
 saldo = { mese = 12, giorno = 16, fonte = "art. 1, c. 762, L. 160/2019" }
 
@@ -51,3 +52,65 @@ saldo = { mese = 12, giorno = 16, fonte = "art. 1, c. 762, L. 160/2019" }
 3925 = "Immobili produttivi del gruppo D, quota Stato"
 3930 = "Immobili produttivi del gruppo D, incremento Comune"
 3939 = "Fabbricati costruiti e destinati alla vendita"
+
+[pensionati_esteri]      # una sola abitazione in Italia, non affittata né in comodato, di chi non risiede in Italia e ha
+# una pensione in convenzione internazionale: si paga una parte dell'imposta
+dal = { valore = 2021, fonte = "art. 1, c. 48, L. 178/2020" }
+misura = { valore = 0.50, fonte = "art. 1, c. 48, L. 178/2020" }
+misura_2022 = { valore = 0.375, fonte = "art. 1, c. 743, L. 234/2021" }
+
+[ravvedimento]
+# Letti su Normattiva il 28/12/2026. Sanzione: art. 13, c. 1, D.Lgs. 471/1997. Riduzioni: art. 13, c. 1, D.Lgs. 472/1997.
+# Dal 01/01/2027 gli stessi testi sono negli artt. 38 e 14 del testo unico D.Lgs. 173/2024 (art. 102).
+# Le nuove misure valgono per le scadenze dal 01/09/2024 (art. 5, c. 1, D.Lgs. 87/2024).
+nuove_misure_dal = 2024-09-01
+sanzione_prima = { valore = 30, fonte = "art. 13, c. 1, D.Lgs. 471/1997, testo fino al 28/06/2024" }
+sanzione_dopo = { valore = 25, fonte = "art. 13, c. 1, D.Lgs. 471/1997, testo dal 29/06/2024" }
+# Entro 90 giorni la sanzione è la metà. Entro 15 giorni è un quindicesimo di quella metà per ogni giorno.
+giorni_meta = 90
+giorni_quindicesimi = 15
+# La sanzione si divide per:
+entro_30_giorni = 10     # lett. a
+entro_90_giorni = 9      # lett. a-bis
+entro_un_anno = 8        # lett. b
+oltre_un_anno = 7        # lett. b-bis; per le scadenze prima del 01/09/2024 solo entro due anni
+oltre_due_anni = 6       # lett. b-ter del vecchio testo: solo per le scadenze prima del 01/09/2024
+schema_di_atto = 6       # lett. b-ter del nuovo testo: dopo lo schema di atto mandato dal Comune
+
+[interessi_legali]       # per cento all'anno, art. 1284 c.c. Letti su Normattiva il 28/12/2026
+2020 = { valore = 0.05, fonte = "D.M. 12/12/2019, G.U. 293 del 14/12/2019" }
+2021 = { valore = 0.01, fonte = "D.M. 11/12/2020, G.U. 310 del 15/12/2020" }
+2022 = { valore = 1.25, fonte = "D.M. 13/12/2021, G.U. 297 del 15/12/2021" }
+2023 = { valore = 5, fonte = "D.M. 13/12/2022, G.U. 292 del 15/12/2022" }
+2024 = { valore = 2.5, fonte = "D.M. 29/11/2023, G.U. 288 del 11/12/2023" }
+2025 = { valore = 2, fonte = "D.M. 10/12/2024, G.U. 294 del 16/12/2024" }
+2026 = { valore = 1.6, fonte = "D.M. 10/12/2025, G.U. 289 del 13/12/2025" }
+2027 = { valore = 3.4, fonte = "D.M. 14/12/2026, G.U. 291 del 15/12/2026" }
+
+[codici_identificativi]  # avvertenze dell'F24 semplificato, Agenzia delle Entrate
+02 = "genitore o tutore"
+03 = "curatore fallimentare"
+07 = "erede"
+
+# Condizioni da confermare una per una: la riduzione si applica solo se ci sono tutte.
+[condizioni.comodato]    # art. 1, c. 747, lett. c, L. 160/2019
+familiare = "Chi riceve la casa è un genitore o un figlio e la usa come abitazione principale"
+contratto = "Il contratto di comodato è registrato"
+residenza = "Chi dà la casa risiede e abita nello stesso comune"
+una_casa = "In Italia non ha altre abitazioni, a parte quella in cui abita nello stesso comune (non A/1, A/8, A/9)"
+
+[condizioni.inagibile]   # art. 1, c. 747, lett. b, L. 160/2019
+accertata = "C'è la perizia dell'ufficio tecnico, o la dichiarazione sostitutiva con l'attestazione di un tecnico abilitato"
+non_usato = "Il fabbricato non è usato, per tutto il periodo indicato"
+
+[condizioni.pensionato_estero]   # art. 1, c. 48, L. 178/2020
+residenza = "Non risiede in Italia e vive nello Stato estero che gli paga la pensione"
+convenzione = "La pensione è maturata in convenzione internazionale con l'Italia"
+una_casa = "È la sola abitazione posseduta in Italia per cui chiede la riduzione, non affittata e non data in comodato"
+
+[esenzioni]              # motivi già pronti per la finestra. `solo` è l'inizio delle categorie ammesse
+coltivatore = { nome = "Terreno di coltivatore diretto o imprenditore agricolo (c. 758, lett. a)", solo = "terreno", dal = 2020 }
+montagna = { nome = "Terreno in zona montana o di collina delimitata (c. 758, lett. d)", solo = "terreno", dal = 2020 }
+occupato = { nome = "Occupato abusivamente, con denuncia (c. 759, lett. g-bis)", solo = "", dal = 2023 }
+culto = { nome = "Edificio di culto (c. 759, lett. d)", solo = "", dal = 2020 }
+non_profit = { nome = "Ente non commerciale, attività non commerciale (c. 759, lett. g)", solo = "", dal = 2020 }

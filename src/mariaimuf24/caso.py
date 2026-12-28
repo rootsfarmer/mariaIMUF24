@@ -11,10 +11,11 @@ from decimal import Decimal
 from fractions import Fraction
 
 from .errori import ErroreCaso
-from .norme import norme
+from .norme import CODICE_COMUNE, norme, valore
 
 SCHEMA = 1
-USI = ("altro", "abitazione_principale", "pertinenza", "comodato", "concordato", "rurale_strumentale", "beni_merce")
+USI = ("altro", "abitazione_principale", "pertinenza", "comodato", "concordato", "rurale_strumentale", "beni_merce",
+       "pensionato_estero")
 RIDUZIONI = ("inagibile", "storico", "inagibile_o_storico")
 LUSSO = ("A/1", "A/8", "A/9")
 
@@ -35,12 +36,23 @@ class Immobile:
     mesi_saldo: int | None = None       # e da luglio a dicembre
     uso: str = "altro"
     riduzione: str | None = None
+    condizioni: tuple[str, ...] = ()    # requisiti confermati per comodato, inagibilità, pensionato estero (norme.toml)
     esente: str | None = None           # motivo dell'esenzione, da scrivere per esteso
     aliquota: Decimal | None = None     # per mille, solo se manca nelle tabelle
     aliquota_acconto: Decimal | None = None
     aliquota_comune: str | None = None  # nome di un'aliquota particolare della delibera
     quota_detrazione: Fraction = Fraction(1)
     stesso_immobile: bool = False       # altro periodo dell'immobile precedente
+
+    @property
+    def caso_condizionato(self) -> str | None:
+        """La riduzione chiesta, se dipende da condizioni da confermare."""
+        return next((x for x in (self.uso, self.riduzione) if x in norme()["condizioni"]), None)
+
+    def condizioni_mancanti(self) -> list[str]:
+        """Le condizioni non ancora confermate, per esteso."""
+        richieste = norme()["condizioni"].get(self.caso_condizionato, {})
+        return [testo for nome, testo in richieste.items() if nome not in self.condizioni]
 
     def mesi(self, anno: int) -> tuple[int, int]:
         """Mesi di possesso nel primo e nel secondo semestre (art. 1, c. 761, L. 160/2019)."""
@@ -62,15 +74,26 @@ class Immobile:
         return giorni * 2 >= durata if acquirente else giorni * 2 > durata
 
 
+@dataclass(frozen=True)
+class Versamento:
+    """Un importo già versato per una rata."""
+    rata: str        # "acconto" o "saldo"
+    comune: str
+    tributo: str
+    importo: Decimal
+
+
 @dataclass
 class Caso:
     anno: int
     immobili: list[Immobile]
     contribuente: dict = field(default_factory=dict)
+    versamenti: list[Versamento] = field(default_factory=list)
 
 
 CAMPI = {f.name for f in fields(Immobile)}
-CONTRIBUENTE = {"codice_fiscale", "cognome", "nome", "sesso", "data_nascita", "comune_nascita", "provincia_nascita"}
+CONTRIBUENTE = {"codice_fiscale", "cognome", "nome", "sesso", "data_nascita", "comune_nascita", "provincia_nascita",
+                "coobbligato", "codice_coobbligato"}
 
 
 def leggi_caso(percorso) -> Caso:
@@ -79,7 +102,7 @@ def leggi_caso(percorso) -> Caso:
 
 
 def caso_da_dati(dati: dict) -> Caso:
-    _solo(dati, {"schema", "anno", "contribuente", "immobili"}, "nel file")
+    _solo(dati, {"schema", "anno", "contribuente", "immobili", "versamenti"}, "nel file")
     if dati.get("schema") != SCHEMA:
         raise ErroreCaso(f"Il file deve contenere schema = {SCHEMA}.")
     anno = dati.get("anno")
@@ -93,7 +116,24 @@ def caso_da_dati(dati: dict) -> Caso:
     righe = dati.get("immobili")
     if not isinstance(righe, list) or not righe or not all(isinstance(r, dict) for r in righe):
         raise ErroreCaso("Indicare almeno un immobile, con [[immobili]].")
-    return Caso(anno, [_immobile(r, n, anno) for n, r in enumerate(righe, 1)], contribuente)
+    return Caso(anno, [_immobile(r, n, anno) for n, r in enumerate(righe, 1)], contribuente,
+                _versamenti(dati.get("versamenti", [])))
+
+
+def _versamenti(righe) -> list[Versamento]:
+    if not isinstance(righe, list) or not all(isinstance(r, dict) for r in righe):
+        raise ErroreCaso("I versamenti si scrivono con [[versamenti]].")
+    esito = []
+    for n, r in enumerate(righe, 1):
+        def errore(testo):
+            return ErroreCaso(f"Versamento {n}: {testo}")
+        _solo(r, {"rata", "comune", "tributo", "importo"}, f"nel versamento {n}")
+        if r.get("rata") not in ("acconto", "saldo"):
+            raise errore("`rata` deve essere \"acconto\" o \"saldo\".")
+        if not CODICE_COMUNE.fullmatch(str(r.get("comune"))) or str(r.get("tributo")) not in norme()["tributi"]:
+            raise errore("servono `comune`, es. F604, e `tributo`, es. 3918.")
+        esito.append(Versamento(r["rata"], r["comune"], str(r["tributo"]), _numero(r.get("importo"), "importo", errore)))
+    return esito
 
 
 def _solo(dati: dict, ammessi: set, dove: str) -> None:
@@ -127,6 +167,10 @@ def _immobile(r: dict, n: int, anno: int) -> Immobile:
             raise errore(f"`{nome}` deve essere una data senza virgolette, es. 2027-03-10.")
     if "stesso_immobile" in r and type(r["stesso_immobile"]) is not bool:
         raise errore("`stesso_immobile` deve essere true o false.")
+    if "condizioni" in r:
+        if not isinstance(r["condizioni"], (list, tuple)) or not all(isinstance(c, str) for c in r["condizioni"]):
+            raise errore("`condizioni` è un elenco di nomi, es. [\"contratto\", \"residenza\"].")
+        r["condizioni"] = tuple(r["condizioni"])
     mesi = [r.get("mesi_acconto"), r.get("mesi_saldo")]
     if mesi != [None, None]:
         if any(type(m) is not int or not 0 <= m <= 6 for m in mesi):
@@ -179,6 +223,13 @@ def _controlla(i: Immobile, anno: int, errore) -> None:
         raise errore(f"`uso` non riconosciuto. Valori ammessi: {', '.join(USI)}.")
     if i.riduzione is not None and i.riduzione not in RIDUZIONI:
         raise errore(f"`riduzione` non riconosciuta. Valori ammessi: {', '.join(RIDUZIONI)}.")
+    ammesse = norme()["condizioni"].get(i.caso_condizionato, {})
+    if ignote := sorted(set(i.condizioni) - set(ammesse)):
+        raise errore(f"condizioni non previste per questo caso: {', '.join(ignote)}. "
+                     + (f"Ammesse: {', '.join(ammesse)}." if ammesse else "Servono solo per comodato, inagibile e pensionato_estero."))
+    for e in norme()["esenzioni"].values():
+        if i.esente == e["nome"] and (anno < e["dal"] or not i.categoria.startswith(e["solo"])):
+            raise errore(f"esenzione non applicabile: vale dal {e['dal']}" + (f", solo per {e['solo']}." if e["solo"] else "."))
     basi = {n for n in ("rendita", "reddito_dominicale", "valore") if getattr(i, n) is not None}
     attesi = {"terreno": [{"reddito_dominicale"}], "area": [{"valore"}]}.get(i.categoria, [{"rendita"}])
     if i.categoria.startswith("D"):
@@ -199,8 +250,15 @@ def _controlla(i: Immobile, anno: int, errore) -> None:
         raise errore("le pertinenze dell'abitazione principale sono solo C/2, C/6 e C/7 (c. 741).")
     if i.uso == "comodato" and (i.categoria in LUSSO or not (abitazione or i.categoria in ("C/2", "C/6", "C/7"))):
         raise errore("la riduzione per comodato non spetta per questa categoria (c. 747, lett. c).")
+    if i.uso == "comodato" and i.riduzione == "inagibile":
+        raise errore("comodato e inagibilità non possono stare insieme (c. 747): per il comodato la casa deve essere "
+                     "l'abitazione principale del familiare, per l'inagibilità non deve essere usata. "
+                     "Se si sono succeduti nell'anno, scrivere due periodi.")
     if i.uso == "comodato" and i.riduzione:
-        raise errore("comodato e altra riduzione insieme: il cumulo è DA VERIFICARE e non viene calcolato.")
+        raise errore("comodato e immobile storico insieme: il cumulo è DA VERIFICARE e non viene calcolato.")
+    if i.uso == "pensionato_estero" and (not abitazione or i.categoria == "A" or anno < valore("pensionati_esteri", "dal")):
+        raise errore("la riduzione per i pensionati esteri vale dal 2021 e solo per un'abitazione, es. A/3 "
+                     "(c. 48, L. 178/2020).")
     if i.uso == "concordato" and not (abitazione or i.categoria in ("C/2", "C/6", "C/7")):
         raise errore("il canone concordato riguarda le abitazioni e le loro pertinenze.")
     if i.aliquota is not None and i.aliquota_comune is not None:
@@ -211,15 +269,66 @@ def _controlla(i: Immobile, anno: int, errore) -> None:
             raise errore(f"aliquota oltre il massimo del {massima} per mille. Va scritta in per mille, es. 10.6.")
 
 
+# --- Anno nuovo --------------------------------------------------------------------------------
+
+def porta_ad_anno(dati: dict, anno: int) -> tuple[dict, list[str]]:
+    """Riporta un caso a un anno successivo: vale la situazione finale. Restituisce dati e note da controllare."""
+    vecchio = dati.get("anno")
+    if type(vecchio) is not int or anno <= vecchio:
+        raise ErroreCaso("L'anno nuovo deve venire dopo quello del caso di partenza.")
+    note = [f"immobili ripresi dal caso del {vecchio}: verificare con una visura aggiornata acquisti, vendite, rendite e quote"]
+    righe, immobili = dati.get("immobili") or [], []
+    for n, vecchia in enumerate(righe):
+        if n + 1 < len(righe) and righe[n + 1].get("stesso_immobile"):
+            continue  # dello stesso immobile si tiene l'ultimo periodo
+        r = dict(vecchia)
+        r.pop("stesso_immobile", None)
+        al, mesi = r.pop("al", None), r.pop("mesi", None)
+        r.pop("dal", None)
+        semestri = r.pop("mesi_acconto", None), r.pop("mesi_saldo", None)
+        nome = r.get("descrizione") or f"{r.get('categoria')} a {r.get('nome_comune') or r.get('comune')}"
+        if (al is not None and al < date(vecchio, 12, 31)) or semestri[1] == 0:
+            note.append(f"non riportato perché nel {vecchio} il possesso era finito: {nome}")
+            continue
+        k = len(immobili) + 1
+        if mesi not in (None, 12) or semestri[1] not in (None, 6):
+            note.append(f"immobile {k}, nel {vecchio} il possesso non era di tutto l'anno: verificare se c'è ancora, "
+                        "qui è riportato per tutto l'anno")
+        aliquota = r.pop("aliquota", None)
+        r.pop("aliquota_acconto", None)
+        if aliquota is not None and anno == vecchio + 1:
+            r["aliquota_acconto"] = aliquota  # l'acconto usa l'aliquota dell'anno prima (c. 762)
+        if r.get("aliquota_comune"):
+            note.append(f"immobile {k}, aliquota particolare «{r['aliquota_comune']}»: verificare che valga ancora")
+        if r.get("esente"):
+            note.append(f"immobile {k}, esente: verificare che il motivo valga ancora")
+        if r.pop("condizioni", None):
+            note.append(f"immobile {k}, riduzione: confermare di nuovo le condizioni per il {anno}. Finché non ci sono tutte "
+                        "si paga l'imposta intera")
+        elif r.get("riduzione") or r.get("uso") in ("comodato", "concordato", "pensionato_estero"):
+            note.append(f"immobile {k}, riduzione: verificare che le condizioni valgano ancora")
+        if str(r.get("categoria", "")).strip().lower() == "area":
+            note.append(f"immobile {k}, area fabbricabile: aggiornare il valore venale al 1° gennaio {anno}")
+        immobili.append(r)
+    if not immobili:
+        raise ErroreCaso(f"Alla fine del {vecchio} non risultava più nessun immobile.")
+    return {"schema": SCHEMA, "anno": anno, "contribuente": dict(dati.get("contribuente", {})), "immobili": immobili}, note
+
+
 # --- Scrittura ---------------------------------------------------------------------------------
 
-def _toml(x) -> str:
+def in_valore(x) -> str:
+    """Un valore scritto come lo vuole il formato TOML."""
     if isinstance(x, bool):
         return "true" if x else "false"
     if isinstance(x, (int, Decimal)):
         return format(x, "f") if isinstance(x, Decimal) else str(x)
     if isinstance(x, date):
         return x.isoformat()
+    if isinstance(x, (list, tuple)):
+        return "[" + ", ".join(in_valore(v) for v in x) + "]"
+    if isinstance(x, dict):
+        return "{ " + ", ".join(f"{json.dumps(k, ensure_ascii=False)} = {in_valore(v)}" for k, v in x.items()) + " }"
     # Le stringhe JSON sono valide anche in TOML, tranne il carattere DEL.
     return json.dumps(str(x), ensure_ascii=False).replace("\x7f", "")
 
@@ -228,9 +337,11 @@ def in_toml(dati: dict, note: list[str]) -> str:
     righe = ["# Caso di mariaIMUF24. Contiene dati personali: tenerlo fuori dalla cartella del programma."]
     righe += ["# DA CONTROLLARE: " + " ".join(n.split()) for n in note]
     righe += ["", f"schema = {SCHEMA}", f"anno = {dati['anno']}", "", "[contribuente]"]
-    righe += [f"{k} = {_toml(v)}" for k, v in dati["contribuente"].items() if v]
+    righe += [f"{k} = {in_valore(v)}" for k, v in dati["contribuente"].items() if v]
     for i in dati["immobili"]:
-        righe += ["", "[[immobili]]"] + [f"{k} = {_toml(v)}" for k, v in i.items() if v is not None and v != ""]
+        righe += ["", "[[immobili]]"] + [f"{k} = {in_valore(v)}" for k, v in i.items() if v not in (None, "", [], ())]
+    for v in dati.get("versamenti", []):
+        righe += ["", "[[versamenti]]"] + [f"{k} = {in_valore(x)}" for k, x in v.items()]
     return "\n".join(righe) + "\n"
 
 

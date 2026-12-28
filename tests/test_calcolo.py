@@ -8,6 +8,7 @@ import pytest
 from mariaimuf24.calcolo import base_imponibile, calcola, euro_interi, scadenza
 from mariaimuf24.caso import caso_da_dati
 from mariaimuf24.errori import ErroreCaso
+from mariaimuf24.norme import norme
 
 
 def caso(*immobili, anno=2027):
@@ -75,16 +76,70 @@ def test_abitazione_di_lusso_detrazione_residua_alla_pertinenza():
     assert [x.detrazione for x in r.righe] == [D("32"), D("168")]
 
 
+COMODATO = {"uso": "comodato", "condizioni": ["familiare", "contratto", "residenza", "una_casa"]}
+INAGIBILE = {"riduzione": "inagibile", "condizioni": ["accertata", "non_usato"]}
+ESTERO = {"uso": "pensionato_estero", "condizioni": ["residenza", "convenzione", "una_casa"]}
+CASA = {"categoria": "A/3", "rendita": 500}
+
+
+@pytest.mark.parametrize("modo", [COMODATO, INAGIBILE, ESTERO])
+def test_senza_una_condizione_si_paga_intero(modo):
+    for k in range(len(modo["condizioni"])):
+        meno = modo | {"condizioni": modo["condizioni"][:k] + modo["condizioni"][k + 1:]}
+        r = calcola(caso(CASA | meno))
+        assert r.righe[0].annua == D("890.40") and "NON applicata" in r.avvisi[0]
+    with pytest.raises(ErroreCaso, match="condizioni non previste"):
+        caso(CASA | modo | {"condizioni": ["inventata"]})
+
+
+@pytest.mark.parametrize("altra, spetta", [
+    ({"categoria": "A/2", "uso": "abitazione_principale"}, True),
+    ({"categoria": "A/2"}, False),                                           # seconda casa
+    ({"categoria": "A/2", "uso": "abitazione_principale", "comune": "E506"}, False),  # abita in un altro comune
+    ({"categoria": "A/8", "uso": "abitazione_principale"}, False),
+    ({"categoria": "A/2", "dal": date(2027, 1, 1), "al": date(2027, 2, 28)}, False),
+    ({"categoria": "C/1"}, True), ({"categoria": "A/10"}, True), ({"categoria": "terreno"}, True)])
+def test_comodato_e_altre_abitazioni(altra, spetta):
+    importo = {"reddito_dominicale": 100} if altra["categoria"] == "terreno" else {"rendita": 100}
+    r = calcola(caso(CASA | COMODATO, altra | importo))
+    assert (r.righe[0].annua == D("445.20")) is spetta
+    assert any("altre abitazioni" in a for a in r.avvisi) is not spetta
+
+
+def test_comodato_dopo_la_vendita_dell_altra_casa():
+    # Comodato da marzo: 10 mesi. L'altra casa è venduta a fine febbraio, quindi non conta. 445,20 x 10/12 = 371
+    r = calcola(caso(CASA | COMODATO | {"dal": date(2027, 3, 1)},
+                     {"categoria": "A/2", "rendita": 100, "al": date(2027, 2, 28)}))
+    assert r.righe[0].annua == D("371.00")
+
+
+@pytest.mark.parametrize("anno, attesa", [(2021, "445.20"), (2022, "333.90"), (2027, "445.20")])
+def test_pensionato_estero(anno, attesa):
+    assert calcola(caso(CASA | ESTERO, anno=anno)).righe[0].annua == D(attesa)
+    with pytest.raises(ErroreCaso, match="dal 2021"):
+        caso(CASA | ESTERO, anno=2020)
+
+
+def test_esenzioni_pronte():
+    occupato, terreno = (norme()["esenzioni"][k]["nome"] for k in ("occupato", "coltivatore"))
+    assert calcola(caso(CASA | {"esente": occupato}, anno=2023)).righe[0].annua == 0
+    for sbagliato, anno in ((occupato, 2022), (terreno, 2027)):
+        with pytest.raises(ErroreCaso, match="esenzione non applicabile"):
+            caso(CASA | {"esente": sbagliato}, anno=anno)
+
+
 def test_comodato_concordato_inagibile():
     # Comodato e inagibile: metà di 890,40. Concordato: 75%.
-    for modo, attesa in (({"uso": "comodato"}, "445.20"), ({"riduzione": "inagibile"}, "445.20"),
+    for modo, attesa in ((COMODATO, "445.20"), (INAGIBILE, "445.20"), ({"riduzione": "storico"}, "445.20"),
                          ({"uso": "concordato"}, "667.80")):
         assert calcola(caso({"categoria": "A/3", "rendita": 500} | modo)).righe[0].annua == D(attesa)
 
 
 def test_cumulo_di_riduzioni_e_pertinenze_doppie_fermano_il_calcolo():
-    with pytest.raises(ErroreCaso, match="DA VERIFICARE"):
+    with pytest.raises(ErroreCaso, match="non possono stare insieme"):
         caso({"categoria": "A/3", "rendita": 500, "uso": "comodato", "riduzione": "inagibile"})
+    with pytest.raises(ErroreCaso, match="DA VERIFICARE"):
+        caso({"categoria": "A/3", "rendita": 500, "uso": "comodato", "riduzione": "storico"})
     box = {"categoria": "C/6", "rendita": 50, "uso": "pertinenza"}
     with pytest.raises(ErroreCaso, match="una sola"):
         calcola(caso({"categoria": "A/3", "rendita": 500, "uso": "abitazione_principale"}, box, box))

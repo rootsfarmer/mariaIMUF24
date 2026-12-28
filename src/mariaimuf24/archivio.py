@@ -1,0 +1,346 @@
+"""Archivio dei clienti: una cartella per cliente, con dentro file che si aprono anche senza il programma.
+
+    ARCHIVIO/COGNOME NOME CODICEFISCALE/2027.toml                          il caso dell'anno
+                                        2027 calcolo 2027-05-30 101500.json  ogni calcolo conservato
+                                        2027 F24 acconto 2027-05-30 101501.pdf
+                                        2027 F24 acconto ravvedimento ….txt  sanzione e interessi spiegati
+                                        2022 nome originale.amn            copia del vecchio file
+                                        versioni/                          i casi prima di ogni modifica
+    ARCHIVIO/_aliquote/F604.toml                                           aliquote aggiunte dallo studio
+
+Niente si sovrascrive e niente si cancella. L'archivio sta fuori dalla cartella del programma.
+"""
+from __future__ import annotations
+
+import os
+import re
+import tomllib
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+
+from .amn import caso_da_amn, leggi_amn
+from .calcolo import Risultato
+from .caso import caso_da_dati, in_toml, in_valore, porta_ad_anno, scrivi_nuovo
+from .errori import ErroreCaso
+from .f24 import scrivi_f24
+from .norme import CODICE_COMUNE, norme
+from .ravvedimento import Pagamento, voci
+from .resoconto import in_json, prospetto
+
+IMPOSTAZIONI = Path.home() / ".mariaimuf24.toml"
+CODICE_FISCALE = re.compile(r"[A-Z]{6}[A-Z0-9]{9}[A-Z]|\d{11}")
+TIPI = {".toml": "caso", ".json": "calcolo", ".pdf": "F24", ".amn": "vecchio sito"}
+DA_CONTROLLARE = "# DA CONTROLLARE: "
+
+
+# --- Cartella scelta ------------------------------------------------------------------------------
+
+def archivio_scelto() -> Path | None:
+    """Cartella ricordata su questo computer, oppure None."""
+    try:
+        with open(IMPOSTAZIONI, "rb") as f:
+            scelto = tomllib.load(f).get("archivio")
+    except FileNotFoundError:
+        return None
+    return Path(scelto) if isinstance(scelto, str) and scelto else None
+
+
+def scegli_archivio(cartella) -> Path:
+    """Ricorda la cartella dell'archivio, creandola se manca."""
+    cartella = Path(cartella).expanduser().resolve()
+    programma = Path(__file__).resolve().parents[2]
+    if (programma / "pyproject.toml").is_file() and cartella.is_relative_to(programma):
+        raise ErroreCaso("L'archivio dei clienti deve stare fuori dalla cartella del programma.")
+    cartella.mkdir(parents=True, exist_ok=True)
+    IMPOSTAZIONI.write_text(f"archivio = {in_valore(str(cartella))}\n", encoding="utf-8")
+    return cartella
+
+
+def apri_archivio(cartella=None) -> Path:
+    scelto = Path(cartella) if cartella else archivio_scelto()
+    if scelto is None:
+        raise ErroreCaso("Archivio dei clienti non ancora scelto: indicare la cartella con --archivio.")
+    if not scelto.is_dir():
+        raise ErroreCaso(f"La cartella dell'archivio non c'è: {scelto}", "La cartella dell'archivio non c'è.")
+    return scelto
+
+
+def aliquote_dello_studio(archivio: Path | None = None) -> Path | None:
+    archivio = archivio or archivio_scelto()
+    return archivio / "_aliquote" if archivio and (archivio / "_aliquote").is_dir() else None
+
+
+# --- Clienti --------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Documento:
+    percorso: Path
+    anno: int      # 0 se non si conosce
+    tipo: str
+
+
+@dataclass(frozen=True)
+class Cliente:
+    cartella: Path
+
+    @property
+    def codice_fiscale(self) -> str:
+        ultima = self.cartella.name.rpartition(" ")[2]
+        return ultima if CODICE_FISCALE.fullmatch(ultima) else ""
+
+    @property
+    def nome(self) -> str:
+        return self.cartella.name.removesuffix(self.codice_fiscale).strip() or self.cartella.name
+
+    def documenti(self) -> list[Documento]:
+        """Prima gli anni più recenti; nello stesso anno prima il caso, poi i file più nuovi."""
+        trovati = []
+        for p in self.cartella.iterdir():
+            if p.suffix.lower() in TIPI and p.is_file():
+                anno = re.match(r"(20\d\d)\b", p.name)
+                trovati.append(Documento(p, int(anno[1]) if anno else 0, TIPI[p.suffix.lower()]))
+        return sorted(trovati, key=_dal_piu_recente)
+
+
+def _dal_piu_recente(d: Documento):
+    return -d.anno, list(TIPI.values()).index(d.tipo), len(d.percorso.stem) if d.tipo == "caso" else 0, \
+        -d.percorso.stat().st_mtime, d.percorso.name
+
+
+def _semplice(testo: str) -> str:
+    """Senza accenti e maiuscole, per cercare."""
+    scomposto = unicodedata.normalize("NFKD", testo)
+    return "".join(c for c in scomposto if not unicodedata.combining(c)).casefold()
+
+
+def cerca_clienti(archivio: Path, testo: str = "") -> list[Cliente]:
+    parole = _semplice(testo).split()
+    trovati = [Cliente(p) for p in Path(archivio).iterdir()
+               if p.is_dir() and not p.name.startswith(("_", ".")) and all(x in _semplice(p.name) for x in parole)]
+    return sorted(trovati, key=lambda c: _semplice(c.cartella.name))
+
+
+def _pulito(testo, lunghezza: int = 60) -> str:
+    """Testo adatto a un nome di file su Windows e Linux."""
+    testo = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]', " ", str(testo or ""))
+    return " ".join(testo.split())[:lunghezza].strip(" ._")
+
+
+def _indice(archivio: Path) -> dict[str, Cliente]:
+    """I clienti per codice fiscale o, se manca, per nome."""
+    return {c.codice_fiscale or _semplice(c.nome): c for c in cerca_clienti(archivio)}
+
+
+def cartella_cliente(archivio: Path, contribuente: dict, indice: dict[str, Cliente] | None = None) -> Cliente:
+    """Il cliente con quel codice fiscale, oppure uno nuovo. Senza codice fiscale vale il nome."""
+    cf = re.sub(r"\s", "", str(contribuente.get("codice_fiscale") or "")).upper()
+    cf = cf if CODICE_FISCALE.fullmatch(cf) else ""
+    nome = _pulito(f"{contribuente.get('cognome') or ''} {contribuente.get('nome') or ''}").upper()
+    if not nome and not cf:
+        raise ErroreCaso("Servono almeno il cognome o il codice fiscale del cliente.")
+    indice = _indice(archivio) if indice is None else indice
+    chiave = cf or _semplice(nome)
+    if chiave not in indice:
+        nuova = Path(archivio) / f"{nome} {cf}".strip()
+        nuova.mkdir()
+        indice[chiave] = Cliente(nuova)
+    return indice[chiave]
+
+
+def _libero(cartella: Path, nome: str, estensione: str) -> Path:
+    percorso, n = cartella / f"{nome}{estensione}", 1
+    while percorso.exists():
+        n += 1
+        percorso = cartella / f"{nome} ({n}){estensione}"
+    return percorso
+
+
+# --- Vecchi file .amn -----------------------------------------------------------------------------
+
+@dataclass
+class Importazione:
+    copiati: int = 0
+    presenti: int = 0
+    non_letti: list[tuple[Path, str]] = field(default_factory=list)
+
+
+def importa_archivio(origine, archivio: Path, avanza=lambda n: None) -> Importazione:
+    """Copia ogni .amn leggibile nella cartella del suo cliente. Si può ripetere: i file già copiati si saltano."""
+    origine, archivio = Path(origine).resolve(), Path(archivio).resolve()
+    if not origine.is_dir():
+        raise ErroreCaso("La cartella dei vecchi file non esiste.")
+    if origine.is_relative_to(archivio) or archivio.is_relative_to(origine):
+        raise ErroreCaso("L'archivio nuovo e la cartella dei vecchi file devono essere separati.")
+    esito, indice, copie = Importazione(), _indice(archivio), {}
+    for radice, _, nomi in os.walk(origine):
+        for nome in sorted(nomi):
+            percorso = Path(radice) / nome
+            if percorso.suffix.lower() != ".amn":
+                continue
+            avanza(esito.copiati + esito.presenti + len(esito.non_letti) + 1)
+            try:
+                f = leggi_amn(percorso)
+                contenuto, data = percorso.read_bytes(), percorso.stat().st_mtime_ns
+                chi = f.contribuente
+                if not any(chi.get(k) for k in ("cognome", "nome", "codice_fiscale")):
+                    # Calcolo salvato senza nome: resta quello della cartella, o del file, in cui era.
+                    chi = {"cognome": percorso.stem if percorso.parent == origine else percorso.parent.name}
+                cliente = cartella_cliente(archivio, chi, indice)
+            except (OSError, ValueError) as errore:
+                esito.non_letti.append((percorso, str(errore)))
+                continue
+            if cliente not in copie:
+                copie[cliente] = {d.percorso.read_bytes() for d in cliente.documenti() if d.tipo == "vecchio sito"}
+            if contenuto in copie[cliente]:
+                esito.presenti += 1
+                continue
+            anno = max(i.anno for i in f.immobili) or "anno ignoto"
+            copia = _libero(cliente.cartella, f"{anno} {_pulito(percorso.stem, 80)}", ".amn")
+            scrivi_nuovo(copia, contenuto)
+            os.utime(copia, ns=(data, data))
+            copie[cliente].add(contenuto)
+            esito.copiati += 1
+    return esito
+
+
+# --- Casi -----------------------------------------------------------------------------------------
+
+def leggi_dati(percorso) -> tuple[dict, list[str]]:
+    """Dati grezzi di un caso .toml o di un vecchio .amn, con le note da controllare."""
+    percorso = Path(percorso)
+    if percorso.suffix.lower() == ".amn":
+        return caso_da_amn(leggi_amn(percorso))
+    testo = percorso.read_text(encoding="utf-8")
+    note = [r.removeprefix(DA_CONTROLLARE) for r in testo.splitlines() if r.startswith(DA_CONTROLLARE)]
+    return tomllib.loads(testo, parse_float=Decimal), note
+
+
+def salva_caso(percorso, dati: dict, note: list[str] = (), letto_il: int | None = None) -> int:
+    """Salva un caso e mette la versione di prima in `versioni/`. Restituisce l'ora del file, per il prossimo salvataggio.
+
+    letto_il: ora del file quando è stato aperto. Se intanto qualcun altro l'ha cambiato, non si salva.
+    """
+    percorso = Path(percorso)
+    caso_da_dati(dati)
+    testo = in_toml(dati, list(note))
+    if not percorso.exists():
+        scrivi_nuovo(percorso, testo)
+        return percorso.stat().st_mtime_ns
+    if letto_il is None:
+        raise ErroreCaso(f"Il caso {percorso.stem} esiste già.")
+    if percorso.stat().st_mtime_ns != letto_il:
+        raise ErroreCaso("Il caso è stato modificato da un altro computer o programma: riaprirlo prima di salvare.")
+    if percorso.read_text(encoding="utf-8") == testo:
+        return letto_il
+    versioni = percorso.parent / "versioni"
+    versioni.mkdir(exist_ok=True)
+    nuovo = _libero(percorso.parent, f".{percorso.stem}", ".tmp")
+    scrivi_nuovo(nuovo, testo)
+    scrivi_nuovo(_libero(versioni, f"{percorso.stem} fino al {_adesso()}", ".toml"), percorso.read_bytes())
+    os.replace(nuovo, percorso)
+    return percorso.stat().st_mtime_ns
+
+
+def anno_nuovo(cliente: Cliente, anno: int, da: Path | None = None) -> tuple[Path, list[str]]:
+    """Crea il caso dell'anno nuovo da `da` o dal documento più recente. Restituisce il file e che cosa controllare."""
+    nuovo = cliente.cartella / f"{anno}.toml"
+    if nuovo.exists():
+        raise ErroreCaso(f"Il caso {anno} c'è già.")
+    origini = [d for d in cliente.documenti() if d.tipo in ("caso", "vecchio sito") and 0 < d.anno < anno]
+    if da is None:
+        if not origini:
+            raise ErroreCaso(f"Per questo cliente non c'è nessun calcolo di anni prima del {anno}.")
+        da = origini[0].percorso
+    if da.suffix.lower() == ".amn":
+        dati, note = caso_da_amn(leggi_amn(da), anno)
+    else:
+        dati, note = porta_ad_anno(leggi_dati(da)[0], anno)
+    stessi = Counter(d.anno for d in origini)[next((d.anno for d in origini if d.percorso == da), 0)]
+    if stessi > 1:
+        note.insert(0, f"ripreso dal file «{da.name}», ma ci sono {stessi} file dello stesso anno: verificare che sia quello giusto")
+    salva_caso(nuovo, dati, note)
+    return nuovo, note
+
+
+# --- Calcoli e F24 conservati ---------------------------------------------------------------------
+
+def _adesso() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H%M%S")
+
+
+def e_in_archivio(percorso, archivio: Path | None) -> bool:
+    return archivio is not None and Path(percorso).resolve().parent.parent == Path(archivio).resolve()
+
+
+def conserva_calcolo(cartella: Path, r: Risultato) -> Path | None:
+    """Conserva il calcolo completo. Se è uguale all'ultimo già conservato per quell'anno non lo ripete."""
+    testo = in_json(r) + "\n"
+    ultimi = [d for d in Cliente(cartella).documenti() if d.tipo == "calcolo" and d.anno == r.caso.anno]
+    if ultimi and max(ultimi, key=lambda d: d.percorso.stat().st_mtime_ns).percorso.read_text(encoding="utf-8") == testo:
+        return None
+    percorso = _libero(cartella, f"{r.caso.anno} calcolo {_adesso()}", ".json")
+    scrivi_nuovo(percorso, testo)
+    return percorso
+
+
+def conserva_f24(cartella: Path, r: Risultato, rata: str, come: Pagamento = Pagamento()) -> tuple[Path, int]:
+    """Stampa l'F24 nella cartella del cliente, insieme al calcolo da cui viene. Restituisce file e numero di fogli."""
+    in_ritardo = any(v.ritardo.giorni for v in voci(r, rata, come))
+    percorso = _libero(cartella, f"{r.caso.anno} F24 {rata} {'ravvedimento ' if in_ritardo else ''}{_adesso()}", ".pdf")
+    fogli = scrivi_f24(r, rata, percorso, come)
+    if in_ritardo:
+        scrivi_nuovo(_libero(cartella, percorso.stem, ".txt"), prospetto(r, rata, come) + "\n")
+    conserva_calcolo(cartella, r)
+    return percorso, fogli
+
+
+# --- Aliquote aggiunte dallo studio ---------------------------------------------------------------
+
+FATTISPECIE = {"altri_fabbricati": "Altri fabbricati", "gruppo_d": "Gruppo D", "terreni": "Terreni agricoli",
+               "aree": "Aree fabbricabili", "abitazione_lusso": "Abitazione principale A/1, A/8, A/9",
+               "rurali": "Rurali strumentali", "comodato": "Comodato ai parenti", "beni_merce": "Costruiti per la vendita"}
+
+
+def salva_aliquote(archivio: Path, codice: str, comune: str, anno: int, fonte: str, aliquote: dict,
+                   per_categoria: dict | None = None, particolari: dict | None = None) -> Path:
+    """Aggiunge o corregge un anno di un comune in `_aliquote`. Il file di prima resta in `_aliquote/versioni`."""
+    codice, fonte = codice.strip().upper(), " ".join(fonte.split())
+    if not CODICE_COMUNE.fullmatch(codice):
+        raise ErroreCaso("Codice catastale del comune non valido: servono una lettera e tre cifre, es. F604.")
+    if not norme()["primo_anno"] <= anno <= 2100:
+        raise ErroreCaso(f"Anno non valido: serve un anno dal {norme()['primo_anno']}.")
+    if not fonte:
+        raise ErroreCaso("Indicare la delibera: numero, data e dove è stata letta.")
+    aliquote = {k: v for k, v in aliquote.items() if v is not None}
+    if not aliquote or set(aliquote) - set(FATTISPECIE):
+        raise ErroreCaso("Indicare almeno un'aliquota.")
+    massima = norme()["aliquote_per_mille"]["massima"]["valore"]
+    for nome, v in [*aliquote.items(), *(per_categoria or {}).items(), *(particolari or {}).items()]:
+        if not isinstance(v, Decimal) or not 0 <= v <= massima:
+            raise ErroreCaso(f"{FATTISPECIE.get(nome, nome)}: l'aliquota va scritta in per mille, da 0 a {massima}, es. 10,6.")
+    if aliquote.get("gruppo_d", massima) < norme()["aliquote_per_mille"]["quota_stato_d"]["valore"]:
+        raise ErroreCaso("Per il gruppo D l'aliquota non può essere sotto il 7,6 per mille (c. 753).")
+    cartella = Path(archivio) / "_aliquote"
+    cartella.mkdir(exist_ok=True)
+    percorso = cartella / f"{codice}.toml"
+    prima = percorso.read_bytes() if percorso.exists() else None
+    tabella = tomllib.loads(prima.decode("utf-8"), parse_float=Decimal) if prima else {}
+    tabella["comune"] = " ".join(comune.split()) or tabella.get("comune") or codice
+    nuova = {"fonte": fonte} | aliquote
+    nuova |= {k: v for k, v in (("per_categoria", per_categoria), ("particolari", particolari)) if v}
+    tabella[str(anno)] = nuova
+    righe = ["# Aliquote IMU in per mille aggiunte dallo studio. Una tabella per anno, sempre con la delibera.",
+             f"comune = {in_valore(tabella['comune'])}"]
+    for a in sorted(k for k in tabella if k.isdigit()):
+        righe += ["", f"[{a}]"] + [f"{k} = {in_valore(v)}" for k, v in tabella[a].items()]
+    nuovo = _libero(cartella, f".{codice}", ".tmp")
+    scrivi_nuovo(nuovo, "\n".join(righe) + "\n")
+    if prima:
+        (cartella / "versioni").mkdir(exist_ok=True)
+        scrivi_nuovo(_libero(cartella / "versioni", f"{codice} fino al {_adesso()}", ".toml"), prima)
+    os.replace(nuovo, percorso)
+    return percorso

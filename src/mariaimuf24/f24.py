@@ -16,9 +16,11 @@ from pathlib import Path
 from .calcolo import Risultato
 from .caso import scrivi_nuovo
 from .errori import ErroreCaso
+from .norme import norme
+from .ravvedimento import RATE, Pagamento, voci
+from .ravvedimento import note as note_dei_versamenti
 
 MODELLO = Path(__file__).parent / "dati" / "f24_semplificato.pdf"
-RATE = ("acconto", "saldo", "unica")
 RIGHE_PER_FOGLIO = 10
 ALTEZZA = 841.89
 COPIE = (0, 408)          # distanza della seconda copia dalla prima
@@ -37,7 +39,7 @@ def carattere_di_controllo(primi15: str) -> str:
     return chr(65 + somma % 26)
 
 
-def _codice_fiscale(testo) -> str:
+def _codice_fiscale(testo, chi: str = "contribuente") -> str:
     cf = re.sub(r"\s", "", str(testo or "")).upper()
     if not cf:
         raise ErroreCaso("Per stampare l'F24 serve `codice_fiscale` in [contribuente].")
@@ -46,7 +48,7 @@ def _codice_fiscale(testo) -> str:
             raise ErroreCaso("Il codice fiscale numerico non è valido: controllarlo.")
         return cf
     if not re.fullmatch(r"[A-Z0-9]{16}", cf) or carattere_di_controllo(cf[:15]) != cf[15]:
-        raise ErroreCaso("Il codice fiscale del contribuente non è valido: controllarlo sulla tessera sanitaria.")
+        raise ErroreCaso(f"Il codice fiscale del {chi} non è valido: controllarlo sulla tessera sanitaria.")
     return cf
 
 
@@ -78,49 +80,55 @@ def _testo(x) -> str:
     return t
 
 
-def righe_della_rata(r: Risultato, rata: str) -> list[dict]:
-    """Le righe del modello con un importo da versare."""
-    if rata not in RATE:
-        raise ErroreCaso(f"Rata non riconosciuta. Scegliere {', '.join(RATE)}.")
+def righe_della_rata(r: Risultato, rata: str, come: Pagamento = Pagamento()) -> list[dict]:
+    """Le righe del modello con un importo da versare. Acconto e saldo dello stesso tributo stanno in una riga sola
+    se si pagano in tempo e per intero, altrimenti in due, perché il ravvedimento è diverso."""
+    gruppi: dict[tuple, list] = {}
+    for v in voci(r, rata, come):
+        if v.totale:
+            intera = not v.versato and not v.ritardo.giorni
+            gruppi.setdefault((v.comune, v.tributo, "" if intera else v.rata), []).append(v)
     righe = []
-    for x in r.f24:
-        importo = {"acconto": x.acconto, "saldo": x.saldo, "unica": x.acconto + x.saldo}[rata]
-        if not importo:
-            continue
-        detrazione = {"acconto": x.detrazione_acconto, "unica": x.detrazione,
-                      "saldo": max(Decimal(0), x.detrazione - x.detrazione_acconto)}[rata]
-        righe.append({"comune": x.comune, "tributo": x.tributo, "anno": x.anno, "importo": importo,
-                      "immobili": x.immobili_acconto if rata == "acconto" else x.immobili,
-                      "detrazione": detrazione, "acconto": rata != "saldo", "saldo": rata != "acconto"})
+    for (comune, tributo, _), insieme in gruppi.items():
+        rate = {v.rata for v in insieme}
+        righe.append({
+            "comune": comune, "tributo": tributo, "anno": insieme[0].anno, "importo": sum(v.totale for v in insieme),
+            "immobili": insieme[-1].immobili, "acconto": "acconto" in rate, "saldo": "saldo" in rate,
+            # Con un versamento già fatto la detrazione è già stata indicata in quell'F24.
+            "detrazione": Decimal(0) if insieme[0].versato else sum(v.detrazione for v in insieme),
+            "ravvedimento": insieme[0].ritardo.giorni > 0, "variati": come.variati})
     if not righe:
         raise ErroreCaso("Non c'è nulla da versare per questa rata: F24 non creato.")
-    return righe
+    return sorted(righe, key=lambda x: (x["comune"], x["tributo"], not x["acconto"]))
 
 
-def note_di_stampa(r: Risultato, rata: str, oggi: date | None = None) -> list[str]:
+def note_di_stampa(r: Risultato, rata: str, come: Pagamento = Pagamento()) -> list[str]:
     """Che cosa controllare a mano prima di pagare."""
-    note = list(r.avvisi)
-    limite = r.scadenze[1] if rata == "saldo" else r.scadenze[0]
-    if (oggi or date.today()) > limite:
-        note.append(f"La scadenza del {limite:%d/%m/%Y} è passata: serve il ravvedimento, con sanzione e interessi, "
-                    "che il programma non calcola ancora. Non pagare questo F24 così com'è.")
-    note.append("«Immobili variati» non è barrato: barrarlo a mano se c'è una variazione che richiede la dichiarazione IMU.")
-    note.append("«Identificativo operazione» è vuoto: compilarlo solo se lo ha comunicato il Comune.")
-    note.append("Firmare la copia per la banca.")
-    return note
+    elenco = note_dei_versamenti(r, rata, come) + r.avvisi
+    if not come.variati:
+        elenco.append("«Immobili variati» non è barrato: serve se c'è una variazione che richiede la dichiarazione IMU.")
+    elenco.append("«Identificativo operazione» è vuoto: compilarlo solo se lo ha comunicato il Comune.")
+    elenco.append("Firmare la copia per la banca.")
+    return elenco
 
 
-def scrivi_f24(r: Risultato, rata: str, uscita) -> int:
+def scrivi_f24(r: Risultato, rata: str, uscita, come: Pagamento = Pagamento()) -> int:
     """Crea il PDF, senza mai sovrascrivere. Restituisce il numero di fogli, ognuno un F24 completo."""
     try:
         from pypdf import PdfReader, PdfWriter
         from reportlab.pdfgen.canvas import Canvas
     except ImportError:
         raise ErroreCaso('Per stampare l\'F24 mancano le librerie PDF: installare con pip install -e ".[pdf]".') from None
-    righe = righe_della_rata(r, rata)
+    righe = righe_della_rata(r, rata, come)
     c = r.caso.contribuente
     persona = {"cf": _codice_fiscale(c.get("codice_fiscale")), "nascita": _data(c.get("data_nascita"))}
     persona |= {k: _testo(c.get(k)) for k in ("cognome", "nome", "sesso", "comune_nascita", "provincia_nascita")}
+    persona["coobbligato"] = _codice_fiscale(c["coobbligato"], "coobbligato o erede") if c.get("coobbligato") else ""
+    persona["codice"] = str(c.get("codice_coobbligato") or "")
+    if bool(persona["coobbligato"]) != bool(persona["codice"]):
+        raise ErroreCaso("Per l'erede, il tutore o il curatore servono sia il codice fiscale sia il codice (02, 03 o 07).")
+    if persona["codice"] and persona["codice"] not in norme()["codici_identificativi"]:
+        raise ErroreCaso("`codice_coobbligato` deve essere 02 genitore o tutore, 03 curatore fallimentare, 07 erede.")
     if not persona["cognome"]:
         raise ErroreCaso("Per stampare l'F24 serve `cognome` (o la denominazione) in [contribuente].")
     if persona["sesso"] not in ("", "M", "F"):
@@ -179,11 +187,17 @@ def _copia(tela, giu: float, p: dict, righe: list[dict]) -> None:
     scrivi(250.1, 151.4, p["sesso"])
     adatta(275.5, 151.4, p["comune_nascita"], 251)
     caselle(538, 153.2, p["provincia_nascita"])
+    caselle(185.3, 176.2, p["coobbligato"], corpo=10.5)
+    caselle(537.8, 176.2, p["codice"], corpo=10.5)
     for n, r in enumerate(righe):
         y = PRIMA_RIGA + PASSO * n - 2.2
         caselle(30.81, y, "EL", 18, 9)
         scrivi(95.4, y, r["tributo"], 9)
         caselle(117.7, y, r["comune"], 10.8, 9)
+        if r["ravvedimento"]:
+            scrivi(174, y, "X", 9)
+        if r["variati"]:
+            scrivi(194.1, y, "X", 9)
         if r["acconto"]:
             scrivi(214.05, y, "X", 9)
         if r["saldo"]:

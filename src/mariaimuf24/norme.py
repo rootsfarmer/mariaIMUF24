@@ -45,13 +45,14 @@ class Aliquota:
 
 
 def tabella_comune(comune: str, cartella: str | Path | None = None) -> dict:
-    """Aliquote di un comune. Una cartella propria ha la precedenza su quelle del programma."""
+    """Aliquote di un comune, per anno. Gli anni in una cartella propria hanno la precedenza su quelli del programma."""
     if not CODICE_COMUNE.fullmatch(comune):
         raise ErroreCaso("Codice catastale del comune non valido: servono una lettera e tre cifre, es. F604.")
-    for base in (cartella, CARTELLA / "aliquote"):
+    tabella = {}
+    for base in (CARTELLA / "aliquote", cartella):
         if base is not None and (Path(base) / f"{comune}.toml").is_file():
-            return _leggi(Path(base) / f"{comune}.toml")
-    return {}
+            tabella |= _leggi(Path(base) / f"{comune}.toml")
+    return tabella
 
 
 def cerca_aliquota(tabella: dict, anno: int, fattispecie: str, categoria: str,

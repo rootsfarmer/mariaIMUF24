@@ -1,0 +1,268 @@
+"""La finestra, senza aprirla sullo schermo, e i suoi campi. Solo dati inventati."""
+import os
+from datetime import date
+from decimal import Decimal as D
+
+import pytest
+from test_amn import nuovo, scrivi
+
+from mariaimuf24 import archivio as arch
+from mariaimuf24.campi import a_testo, coppie_da_testo, coppie_in_testo, da_testo, primo_errore
+from mariaimuf24.errori import ErroreCaso
+from mariaimuf24.f24 import carattere_di_controllo
+
+CF = "RSSNNA50C65E506"
+CF += carattere_di_controllo(CF)
+
+
+@pytest.mark.parametrize("campo, testo, atteso", [
+    ("rendita", "1.234,56", D("1234.56")), ("rendita", "1234.5", D("1234.5")), ("rendita", "€ 500", D(500)),
+    ("rendita", "1.234", "1.234"), ("rendita", "-5", "-5"), ("rendita", " ", None), ("aliquota", "10,6", D("10.6")),
+    ("quota", "33,33", D("33.33")), ("quota", "50%", D(50)), ("quota", "1 / 3", "1/3"),
+    ("dal", "1/3/2027", date(2027, 3, 1)), ("dal", "31/02/2027", "31/02/2027"), ("mesi_acconto", "6", 6),
+    ("mesi_acconto", "7", "7"), ("descrizione", " Casa ", "Casa")])
+def test_campi(campo, testo, atteso):
+    assert da_testo(campo, testo) == atteso
+    if isinstance(atteso, str) and campo not in ("descrizione",) and "/3" != atteso[1:]:
+        assert atteso in primo_errore({"immobili": [{campo: atteso}]})
+    else:
+        assert primo_errore({"immobili": [{campo: atteso}]}) is None and da_testo(campo, a_testo(atteso)) == atteso
+
+
+def test_coppie():
+    assert coppie_da_testo("C/1 = 8,1; A/10=9") == {"C/1": D("8.1"), "A/10": D(9)}
+    assert coppie_da_testo(coppie_in_testo({"C/1": D("8.1")})) == {"C/1": D("8.1")} and coppie_da_testo(" ") == {}
+    with pytest.raises(ValueError):
+        coppie_da_testo("C/1 8,1")
+
+
+def test_aliquote_dello_studio(tmp_path):
+    f = arch.salva_aliquote(tmp_path, "f604", "", 2026, "Delibera inventata", {"altri_fabbricati": D("9.5"), "aree": None},
+                            {"C/1": D(8)}, {"locata": D(7)})
+    arch.salva_aliquote(tmp_path, "F604", "Monteroni", 2027, "Altra \"delibera\"", {"altri_fabbricati": D(10)})
+    t = arch.tomllib.loads(f.read_text(encoding="utf-8"), parse_float=D)
+    assert t["2026"] == {"fonte": "Delibera inventata", "altri_fabbricati": D("9.5"), "per_categoria": {"C/1": 8},
+                         "particolari": {"locata": 7}}
+    assert t["2027"]["fonte"] == 'Altra "delibera"' and len(list((f.parent / "versioni").iterdir())) == 1
+    prima = f.read_bytes()
+    for codice, fonte, aliquote in (("F60", "x", {"aree": D(9)}), ("F604", " ", {"aree": D(9)}), ("F604", "x", {}),
+                                    ("F604", "x", {"aree": D(106)}), ("F604", "x", {"gruppo_d": D(7)})):
+        with pytest.raises(ErroreCaso):
+            arch.salva_aliquote(tmp_path, codice, "", 2027, fonte, aliquote)
+    assert f.read_bytes() == prima
+
+
+# --- Finestra -----------------------------------------------------------------------------------------
+
+@pytest.fixture
+def f(tmp_path, monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", os.environ.get("QT_QPA_PLATFORM", "offscreen"))
+    pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
+    pytest.importorskip("reportlab")
+    from PySide6.QtWidgets import QApplication
+
+    from mariaimuf24 import finestra as modulo
+    app = QApplication.instance() or QApplication([])
+    modulo.prepara(app)
+    w = modulo.Finestra()
+    w.messaggi, w.aperti = [], []
+    w.errore = w.informa = w.messaggi.append
+    w._apri_fuori = w.aperti.append
+    w.chiedi_se_salvare = lambda: "no"
+    w.modulo = modulo
+    w.usa_archivio(tmp_path / "clienti")
+    yield w
+    w.modificato = False
+    w.close()
+
+
+def compila(f, **campi):
+    for campo, testo in campi.items():
+        (f.persona if campo in f.persona else f.campi)[campo].setText(testo)
+
+
+def caso_completo(f):
+    f.anno.setValue(2027)
+    f.crea_cliente({"cognome": "Rossi", "nome": "Anna", "codice_fiscale": CF})
+    f.categoria.setCurrentText("A/3")
+    f.importo.setText("500")
+    compila(f, comune="F604", aliquota="10,6", aliquota_acconto="9")
+
+
+def test_dal_cliente_nuovo_all_f24(f):
+    caso_completo(f)
+    # 500 x 1,05 x 160 = 84.000; annua 890,40; acconto 84.000 x 9 per mille / 2 = 378
+    assert (f.v_acconto.text(), f.v_saldo.text()) == ("€ 378,00", "€ 512,00")
+    f.rate["acconto"].setChecked(True)
+    f.pagamento.setText("16/06/2027")
+    f.vai(f.modulo.F24)
+    assert f.v_f24.text() == "€ 378,00" and f.righe_f24.item(0, 1).text() == "3918"
+    pdf = f.stampa()
+    assert f.messaggi == [] and f.aperti == [pdf] and pdf.is_file() and not f.modificato
+    assert {d.tipo for d in f.del_caso.documenti()} == {"caso", "calcolo", "F24"}
+    assert f.stampati.count() == 1
+
+
+def test_condizioni_del_comodato_e_dell_inagibile(f):
+    caso_completo(f)
+    assert f.riquadro_condizioni.isHidden()
+    f.uso.setCurrentIndex(f.uso.findData("comodato"))
+    assert not f.riquadro_condizioni.isHidden() and f.v_acconto.text() == "€ 378,00" and "NON applicata" in f.avvisi.text()
+    visibili = [k for k, c in f.condizioni.items() if not c.contenitore.isHidden()]
+    assert len(visibili) == 4 and {g for g, _ in visibili} == {"comodato"}
+    for k in visibili:
+        f.condizioni[k].setChecked(True)
+    assert f.v_acconto.text() == "€ 189,00" and "NON applicata" not in f.avvisi.text()
+    f.voci.setCurrentRow(0)
+    f.voci.setCurrentRow(1)
+    assert all(f.condizioni[k].isChecked() for k in visibili) and f.v_acconto.text() == "€ 189,00"
+    f.uso.setCurrentIndex(0)
+    assert "condizioni" not in f.dati["immobili"][0] and f.riquadro_condizioni.isHidden() and f.v_acconto.text() == "€ 378,00"
+    f.riduzione.setCurrentIndex(f.riduzione.findData("inagibile"))
+    for (gruppo, _), c in f.condizioni.items():
+        c.setChecked(gruppo == "inagibile")
+    assert f.v_acconto.text() == "€ 189,00" and len(f.dati["immobili"][0]["condizioni"]) == 2
+    f.categoria.setCurrentText("terreno")
+    assert f.risultato and f.riquadro_condizioni.isHidden() and "riduzione" not in f.dati["immobili"][0]
+    f.esente.setCurrentIndex(1)
+    assert f.risultato.righe[0].motivo_esenzione.startswith("Terreno di coltivatore")
+
+
+def test_ravvedimento_e_versato(f):
+    caso_completo(f)
+    f.rate["acconto"].setChecked(True)
+    f.pagamento.setText("10/07/2027")
+    f.vai(f.modulo.F24)
+    # 378 euro, 24 giorni: sanzione 1,25% = 4,725; interessi 0,845 -> 383,58 -> 384
+    assert [f.righe_f24.item(0, k).text() for k in range(3, 9)] == ["378,00", "", "24 giorni", "4,73", "0,85", "384,00"]
+    f.righe_f24.item(0, f.modulo.VERSATO).setText("178")
+    assert f.dati["versamenti"][0]["importo"] == 178 and f.righe_f24.item(0, 8).text() == "203,00"
+    f.erede.setChecked(True)
+    assert f.righe_f24.item(0, 6).text() == "0,00" and f.v_f24.text() == "€ 200,00"
+    f.erede.setChecked(False)
+    f.righe_f24.item(0, f.modulo.VERSATO).setText("boh")
+    assert "non è un importo" in f.messaggi.pop() and f.righe_f24.item(0, f.modulo.VERSATO).text() == "178,00"
+    pdf = f.stampa()
+    assert "ravvedimento" in pdf.name and pdf.with_suffix(".txt").is_file() and f.messaggi == []
+    f.righe_f24.item(0, f.modulo.VERSATO).setText("")
+    assert f.dati["versamenti"] == [] and f.v_f24.text() == "€ 384,00"
+    f.pagamento.setText("boh")
+    assert "giorno del pagamento" in f.note_f24.text() and not f.b_crea.isEnabled()
+
+
+def test_erede_nel_contribuente(f):
+    caso_completo(f)
+    f.voci.setCurrentRow(0)
+    compila(f, coobbligato=CF)
+    f.qualita.setCurrentIndex(f.qualita.findData("07"))
+    assert f.salva() and arch.leggi_dati(f.percorso)[0]["contribuente"]["codice_coobbligato"] == "07"
+    f.voci.setCurrentRow(1)
+    f.voci.setCurrentRow(0)
+    assert f.qualita.currentData() == "07" and f.persona["coobbligato"].text() == CF
+
+
+def test_errori_spiegati_e_dati_non_persi(f):
+    caso_completo(f)
+    f.importo.setText("1.234")
+    assert "«1.234» non si capisce" in f.avvisi.text() and not f.b_stampa.isEnabled() and not f.salva()
+    f.voci.setCurrentRow(0)
+    f.voci.setCurrentRow(1)
+    assert f.importo.text() == "1.234"
+    f.importo.setText("1234")
+    assert f.b_stampa.isEnabled() and f.salva()
+
+
+def test_categoria_cambia_il_dato_richiesto(f):
+    caso_completo(f)
+    for categoria, campo in (("terreno", "reddito_dominicale"), ("area", "valore"), ("C/1", "rendita")):
+        f.categoria.setCurrentText(categoria)
+        i = f.dati["immobili"][0]
+        assert i[campo] == 500 and len({"rendita", "reddito_dominicale", "valore"} & set(i)) == 1
+    f.categoria.setCurrentText("D/8")
+    f.contabile.setChecked(True)
+    assert f.dati["immobili"][0]["valore"] == 500 and f.risultato
+    f.uso.setCurrentIndex(f.uso.findData("concordato"))
+    assert f.risultato is None and "canone concordato" in f.avvisi.text()
+
+
+def test_aggiungere_e_togliere_immobili(f):
+    caso_completo(f)
+    f.aggiungi_immobile()
+    assert f.dati["immobili"][1]["comune"] == "F604" and f.voci.count() == 3 and f.voci.currentRow() == 2
+    f.togli_immobile()
+    assert len(f.dati["immobili"]) == 1 and f.importo.text() == "500" and f.risultato
+    f.togli_immobile()
+    assert f.dati["immobili"] == [] and "almeno un immobile" in f.avvisi.text() and not f.b_togli.isEnabled()
+
+
+def test_vecchio_archivio_anno_nuovo_e_note(f, tmp_path):
+    vecchi = tmp_path / "vecchi"
+    vecchi.mkdir()
+    originale = scrivi(vecchi, nuovo())
+    prima = originale.read_bytes()
+    f.importa(vecchi)
+    assert "File copiati: 1" in f.messaggi.pop() and f.elenco.count() == 1
+    f.elenco.setCurrentRow(0)
+    f.apri_documento()  # il vecchio file si apre come caso nuovo
+    assert f.percorso.name == "2022.toml" and f.modificato and f.v_acconto.text() != "—"
+    f.anno.setValue(2027)
+    f.prepara_anno()
+    assert f.percorso.name == "2027.toml" and f.note and not f.riquadro_note.isHidden()
+    f.togli_note()
+    f.categoria.setCurrentText("A/3")
+    compila(f, aliquota="10,6", quota="1/2")
+    assert f.salva() and arch.leggi_dati(f.percorso)[1] == [] and f.messaggi == []
+    f.prepara_anno()  # c'è già: si apre
+    assert f.dati["immobili"][0]["quota"] == "1/2" and originale.read_bytes() == prima
+
+
+def test_modifiche_non_salvate(f):
+    caso_completo(f)
+    f.chiedi_se_salvare = lambda: "annulla"
+    assert not f.puo_lasciare_il_caso() and f.dati
+    f.chiedi_se_salvare = lambda: "si"
+    assert f.puo_lasciare_il_caso() and f.percorso.is_file()
+    f.importo.setText("600")
+    f.chiedi_se_salvare = lambda: "no"
+    assert f.puo_lasciare_il_caso() and f.dati is None and not f.modificato
+
+
+def test_scheda_aliquote(f):
+    caso_completo(f)
+    compila(f, aliquota="", aliquota_acconto="")
+    assert "manca l'aliquota" in f.avvisi.text()
+    f.vai(f.modulo.ALIQUOTE)
+    assert f.codice_comune == "F604"
+    f.anno_aliquote.setValue(2027)
+    assert "non ancora inserite" in f.fonte_mostrata.text()
+    f.aliquote["altri_fabbricati"].setText("dieci")
+    f.salva_anno()
+    f.aliquote["altri_fabbricati"].setText("10")
+    f.salva_anno()
+    assert "non si capisce" in f.messaggi[0] and "delibera" in f.messaggi[1]
+    f.fonte.setText("Delibera inventata")
+    f.salva_anno()
+    assert len(f.messaggi) == 2 and f.risultato.righe[0].aliquota.per_mille == 10
+    assert f.anni.item(0, 0).text() == "2027" and f.anni.item(0, 1).text() == "10"
+
+
+def test_la_rotella_non_cambia_le_scelte(f):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+    caso_completo(f)
+    f.show()
+    prima = dict(f.dati["immobili"][0])
+    for w in (f.uso, f.riduzione, f.categoria, f.anno, f.anno_aliquote):
+        QApplication.sendEvent(w, QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, -120), Qt.MouseButton.NoButton,
+                                              Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False))
+    assert f.dati["immobili"][0] == prima and f.anno.value() == 2027
+
+
+def test_codice_fiscale_incompleto(f):
+    f.crea_cliente({"cognome": "Rossi", "nome": "Anna", "codice_fiscale": CF[:15]})
+    assert "non è completo" in f.messaggi[0] and f.dati is None and f.elenco.count() == 0
+
+
+def test_anno_da_preparare(f):
+    assert f.modulo.anno_da_preparare(date(2027, 6, 1)) == 2027 == f.modulo.anno_da_preparare(date(2026, 12, 17))

@@ -53,8 +53,8 @@ python3 -m venv ~/venv-mariaimuf24
 Su Windows doppio clic su `avvia_mariaimuf24.bat`, su Linux `bash avvia_mariaimuf24.sh`: si apre la finestra,
 oppure un menu nel terminale se la finestra non è installata.
 
-1. **Clienti**: la prima volta scegliere la cartella dell'archivio, poi importare i vecchi file `.amn` o creare
-   un cliente. «Prepara il 2027» crea il caso dell'anno dal calcolo più recente.
+1. **Clienti**: premere «Importa i vecchi file .amn…». La prima volta il programma propone una cartella nuova per
+   l'archivio, separata dai vecchi file. Oppure creare un cliente. «Prepara il 2027» crea il caso dell'anno dal calcolo più recente.
 2. **Calcolo**: controllare le note, gli immobili e il contribuente. Il totale si aggiorna mentre si scrive.
 3. **Aliquote**: aggiungere una volta l'aliquota di un comune, con la delibera. Vale per tutti i clienti.
 4. **F24**: scegliere acconto, saldo o tutto insieme e il giorno del pagamento, poi creare il PDF. Dopo la scadenza il

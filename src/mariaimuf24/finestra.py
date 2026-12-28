@@ -143,6 +143,7 @@ class Finestra(QMainWindow):
     def __init__(self):
         super().__init__()
         self.archivio: Path | None = None
+        self.archivio_rifiutato = ""             # perché la cartella ricordata non va bene
         self.cliente: Cliente | None = None      # quello scelto nell'elenco
         self.del_caso: Cliente | None = None     # quello del caso aperto
         self.percorso: Path | None = None        # il file del caso aperto, che può non esistere ancora
@@ -175,7 +176,7 @@ class Finestra(QMainWindow):
         try:
             self.archivio = apri_archivio() if archivio_scelto() else None
         except ErroreCaso as errore:
-            self.avviso_clienti.setText(str(errore))
+            self.archivio_rifiutato = str(errore)
         self.aggiorna_clienti()
         self.mostra_caso()
 
@@ -270,7 +271,8 @@ class Finestra(QMainWindow):
         destra.addWidget(self.dove)
         self.b_importa = pulsante("Importa i vecchi file .amn…", self.scegli_vecchi_file,
                                   "Li copia nelle cartelle dei clienti. Gli originali non vengono toccati.")
-        destra.addLayout(riga(pulsante("Scegli la cartella…", self.scegli_cartella), self.b_importa))
+        destra.addLayout(riga(pulsante("Cambia cartella dell'archivio…", self.scegli_cartella,
+                                           "La cartella nuova dei clienti, non quella dei vecchi file .amn."), self.b_importa))
         colonne.addLayout(destra, 3)
         return pagina
 
@@ -297,10 +299,9 @@ class Finestra(QMainWindow):
                 self.elenco.setCurrentItem(voce)
         self.elenco.blockSignals(False)
         self.quanti.setText(f"{len(clienti)} clienti" if len(clienti) != 1 else "1 cliente")
-        self.dove.setText(str(self.archivio) if self.archivio else "Non ancora scelto. Usare una cartella fuori dal programma, "
-                          "con copie di sicurezza: contiene dati personali.")
+        self.dove.setText(str(self.archivio) if self.archivio else "Non ancora scelto. È la cartella nuova dove il programma tiene i "
+                          "clienti: si sceglie al primo utilizzo, separata dai vecchi file.")
         self.b_nuovo.setEnabled(bool(self.archivio))
-        self.b_importa.setEnabled(bool(self.archivio))
         self.mostra_cliente(scelto if scelto in clienti else None)
 
     def _cliente_scelto(self, voce, _prima=None):
@@ -310,8 +311,8 @@ class Finestra(QMainWindow):
         self.cliente = cliente
         self.righe_documenti: list[Documento] = cliente.documenti() if cliente else []
         self.titolo_cliente.setText(cliente.nome if cliente else "Scegliere un cliente" if self.archivio
-                                    else "Per iniziare, scegliere la cartella dell'archivio")
-        self.avviso_clienti.setText("" if not cliente or self.righe_documenti else "Nessun calcolo: preparare un caso nuovo.")
+                                    else "Per iniziare, premere «Importa i vecchi file .amn…»")
+        self.avviso_clienti.setText(self.archivio_rifiutato if not self.archivio else "" if not cliente or self.righe_documenti else "Nessun calcolo: preparare un caso nuovo.")
         self.documenti.setRowCount(len(self.righe_documenti))
         nomi = {"caso": "Caso da calcolare", "calcolo": "Calcolo conservato", "F24": "F24 stampato", "vecchio sito": "Calcolo del vecchio sito"}
         for n, d in enumerate(self.righe_documenti):
@@ -335,7 +336,8 @@ class Finestra(QMainWindow):
             self.errore(f"Non c'è un programma per aprire {percorso.name}.")
 
     def scegli_cartella(self):
-        scelta = QFileDialog.getExistingDirectory(self, "Cartella dell'archivio dei clienti", str(self.archivio or Path.home()))
+        scelta = QFileDialog.getExistingDirectory(self, "Cartella NUOVA e vuota per l'archivio dei clienti",
+                                                  str(self.archivio or Path.home()))
         if scelta:
             self.usa_archivio(scelta)
 
@@ -350,8 +352,39 @@ class Finestra(QMainWindow):
         self.chiudi_caso()
         self.aggiorna_clienti()
 
+    def chiedi(self, testo: str, *risposte: str) -> int:
+        """Domanda con pulsanti. Restituisce il numero della risposta, -1 se si annulla."""
+        m = QMessageBox(QMessageBox.Icon.Question, NOME, testo, parent=self)
+        pulsanti = [m.addButton(r, QMessageBox.ButtonRole.AcceptRole) for r in risposte]
+        m.addButton("Annulla", QMessageBox.ButtonRole.RejectRole)
+        m.exec()
+        return pulsanti.index(m.clickedButton()) if m.clickedButton() in pulsanti else -1
+
+    def _archivio_pronto(self) -> bool:
+        """Al primo utilizzo propone una cartella nuova per l'archivio."""
+        if self.archivio:
+            return True
+        proposta = Path.home() / "Clienti mariaIMUF24"
+        risposta = self.chiedi("Il programma copia i vecchi file in una cartella nuova, una per cliente. Gli originali non "
+                               f"vengono toccati.\n\nCartella nuova proposta:\n{proposta}", "Usa questa", "Scegli un'altra…")
+        if risposta == 0:
+            self.usa_archivio(proposta)
+        elif risposta == 1:
+            self.scegli_cartella()
+        return self.archivio is not None
+
     def scegli_vecchi_file(self):
-        origine = QFileDialog.getExistingDirectory(self, "Cartella con i vecchi file .amn")
+        if not self._archivio_pronto():
+            return
+        risposta = self.chiedi("Che cosa vuoi importare?\n\nPer importare tutto, scegli la cartella principale dei vecchi file: "
+                               "il programma guarda anche nelle sottocartelle. Mentre la scegli i file .amn non si vedono, è "
+                               "normale: premi «Selezione cartella».", "Tutta una cartella…", "Solo alcuni file…")
+        if risposta == 0:
+            origine = QFileDialog.getExistingDirectory(self, "Cartella principale dei vecchi file .amn")
+        elif risposta == 1:
+            origine = QFileDialog.getOpenFileNames(self, "Vecchi file .amn", "", "File del vecchio sito (*.amn *.AMN)")[0]
+        else:
+            return
         if origine:
             self.importa(origine)
 
@@ -373,7 +406,13 @@ class Finestra(QMainWindow):
         finally:
             avanzamento.close()
             avanzamento.deleteLater()
+        if len(esito.clienti) == 1:  # un cliente solo: si mostra subito
+            self.cerca.clear()
+            self.cliente = esito.clienti[0]
         self.aggiorna_clienti()
+        if not esito.copiati and not esito.presenti and not esito.non_letti:
+            self.errore("In questa cartella non ci sono file .amn, nemmeno nelle sottocartelle. Sceglierne un'altra.")
+            return
         testo = (f"File copiati: {esito.copiati}. Già presenti: {esito.presenti}. Non leggibili: {len(esito.non_letti)}.\n"
                  "Gli originali non sono stati toccati.")
         if esito.non_letti:

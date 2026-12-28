@@ -216,6 +216,42 @@ def test_vecchio_archivio_anno_nuovo_e_note(f, tmp_path):
     assert f.dati["immobili"][0]["quota"] == "1/2" and originale.read_bytes() == prima
 
 
+def test_importa_guidato(f, tmp_path, monkeypatch):
+    """Primo utilizzo: archivio sbagliato rifiutato, poi cartella proposta, poi un file solo."""
+    vecchi = tmp_path / "vecchi"
+    (vecchi / "cliente").mkdir(parents=True)
+    originale = scrivi(vecchi, nuovo())
+    (vecchi / "cliente" / "foto.png").write_bytes(b"x")
+    buono = f.archivio
+    for sbagliata in (vecchi, vecchi / "cliente"):
+        f.usa_archivio(sbagliata)
+        assert "cartella vuota" in f.messaggi.pop() and f.archivio == buono
+    (vecchi / "vuota").mkdir()
+    f.usa_archivio(vecchi / "vuota")
+    assert "fra i vecchi file" in f.messaggi.pop()
+    f.archivio = None
+    f.aggiorna_clienti()
+    assert f.b_importa.isEnabled()
+    monkeypatch.setattr(f.modulo.Path, "home", lambda: tmp_path / "casa")
+    risposte = iter([0, 1])
+    f.chiedi = lambda *_: next(risposte)
+    monkeypatch.setattr(f.modulo.QFileDialog, "getOpenFileNames", lambda *_: ([str(originale)], ""))
+    f.scegli_vecchi_file()
+    assert f.archivio == tmp_path / "casa" / "Clienti mariaIMUF24" and "File copiati: 1" in f.messaggi.pop()
+    assert f.cliente and f.elenco.count() == 1 and f.documenti.rowCount() == 1
+    f.importa(vecchi / "vuota")
+    assert "non ci sono file .amn" in f.messaggi.pop()
+
+
+def test_archivio_sbagliato_ricordato(f, tmp_path):
+    (tmp_path / "altro").mkdir()
+    (tmp_path / "altro" / "foto.png").write_bytes(b"x")
+    arch.IMPOSTAZIONI.write_text(f"archivio = {arch.in_valore(str(tmp_path / 'altro'))}\n", encoding="utf-8")
+    w = f.modulo.Finestra()
+    assert w.archivio is None and "contiene già altri file" in w.avviso_clienti.text() and w.b_importa.isEnabled()
+    w.close()
+
+
 def test_modifiche_non_salvate(f):
     caso_completo(f)
     f.chiedi_se_salvare = lambda: "annulla"

@@ -49,12 +49,30 @@ def archivio_scelto() -> Path | None:
     return Path(scelto) if isinstance(scelto, str) and scelto else None
 
 
+def _non_adatta(cartella: Path) -> str | None:
+    """Perché una cartella non può essere l'archivio: contiene già altro, o è fra i vecchi file."""
+    if any(p.is_file() and not p.name.startswith((".", "_")) and p.name.lower() not in ("desktop.ini", "thumbs.db")
+           for p in cartella.iterdir()):
+        return "contiene già altri file"
+    if any(next(p.glob("*.[aA][mM][nN]"), None) for p in cartella.parents):
+        return "si trova fra i vecchi file .amn"
+    return None
+
+
+def _controlla_archivio(cartella: Path) -> None:
+    if motivo := _non_adatta(cartella):
+        raise ErroreCaso(f"Questa cartella {motivo}: {cartella}\nPer l'archivio nuovo serve una cartella vuota, separata dai "
+                         "vecchi file.", f"La cartella dell'archivio {motivo}: serve una cartella vuota e separata.")
+
+
 def scegli_archivio(cartella) -> Path:
     """Ricorda la cartella dell'archivio, creandola se manca."""
     cartella = Path(cartella).expanduser().resolve()
     programma = Path(__file__).resolve().parents[2]
     if (programma / "pyproject.toml").is_file() and cartella.is_relative_to(programma):
         raise ErroreCaso("L'archivio dei clienti deve stare fuori dalla cartella del programma.")
+    if cartella.is_dir():
+        _controlla_archivio(cartella)
     cartella.mkdir(parents=True, exist_ok=True)
     IMPOSTAZIONI.write_text(f"archivio = {in_valore(str(cartella))}\n", encoding="utf-8")
     return cartella
@@ -66,6 +84,7 @@ def apri_archivio(cartella=None) -> Path:
         raise ErroreCaso("Archivio dei clienti non ancora scelto: indicare la cartella con --archivio.")
     if not scelto.is_dir():
         raise ErroreCaso(f"La cartella dell'archivio non c'è: {scelto}", "La cartella dell'archivio non c'è.")
+    _controlla_archivio(scelto)
     return scelto
 
 
@@ -164,46 +183,57 @@ def _libero(cartella: Path, nome: str, estensione: str) -> Path:
 @dataclass
 class Importazione:
     copiati: int = 0
+    clienti: list[Cliente] = field(default_factory=list)   # quelli dei file letti
     presenti: int = 0
     non_letti: list[tuple[Path, str]] = field(default_factory=list)
 
 
 def importa_archivio(origine, archivio: Path, avanza=lambda n: None) -> Importazione:
-    """Copia ogni .amn leggibile nella cartella del suo cliente. Si può ripetere: i file già copiati si saltano."""
-    origine, archivio = Path(origine).resolve(), Path(archivio).resolve()
-    if not origine.is_dir():
-        raise ErroreCaso("La cartella dei vecchi file non esiste.")
-    if origine.is_relative_to(archivio) or archivio.is_relative_to(origine):
+    """Copia ogni .amn leggibile nella cartella del suo cliente. Si può ripetere: i file già copiati si saltano.
+
+    origine: una cartella, con tutte le sue sottocartelle, oppure un elenco di file .amn.
+    """
+    archivio = Path(archivio).resolve()
+    if isinstance(origine, (list, tuple)):
+        file = [Path(p).resolve() for p in origine]
+        origine = None
+        separati = not any(p.is_relative_to(archivio) for p in file)
+    else:
+        origine = Path(origine).resolve()
+        if not origine.is_dir():
+            raise ErroreCaso("La cartella dei vecchi file non esiste.")
+        file = (Path(radice) / nome for radice, _, nomi in os.walk(origine) for nome in sorted(nomi))
+        separati = not (origine.is_relative_to(archivio) or archivio.is_relative_to(origine))
+    if not separati:
         raise ErroreCaso("L'archivio nuovo e la cartella dei vecchi file devono essere separati.")
     esito, indice, copie = Importazione(), _indice(archivio), {}
-    for radice, _, nomi in os.walk(origine):
-        for nome in sorted(nomi):
-            percorso = Path(radice) / nome
-            if percorso.suffix.lower() != ".amn":
-                continue
-            avanza(esito.copiati + esito.presenti + len(esito.non_letti) + 1)
-            try:
-                f = leggi_amn(percorso)
-                contenuto, data = percorso.read_bytes(), percorso.stat().st_mtime_ns
-                chi = f.contribuente
-                if not any(chi.get(k) for k in ("cognome", "nome", "codice_fiscale")):
-                    # Calcolo salvato senza nome: resta quello della cartella, o del file, in cui era.
-                    chi = {"cognome": percorso.stem if percorso.parent == origine else percorso.parent.name}
-                cliente = cartella_cliente(archivio, chi, indice)
-            except (OSError, ValueError) as errore:
-                esito.non_letti.append((percorso, str(errore)))
-                continue
-            if cliente not in copie:
-                copie[cliente] = {d.percorso.read_bytes() for d in cliente.documenti() if d.tipo == "vecchio sito"}
-            if contenuto in copie[cliente]:
-                esito.presenti += 1
-                continue
-            anno = max(i.anno for i in f.immobili) or "anno ignoto"
-            copia = _libero(cliente.cartella, f"{anno} {_pulito(percorso.stem, 80)}", ".amn")
-            scrivi_nuovo(copia, contenuto)
-            os.utime(copia, ns=(data, data))
-            copie[cliente].add(contenuto)
-            esito.copiati += 1
+    for percorso in file:
+        if percorso.suffix.lower() != ".amn":
+            continue
+        avanza(esito.copiati + esito.presenti + len(esito.non_letti) + 1)
+        try:
+            f = leggi_amn(percorso)
+            contenuto, data = percorso.read_bytes(), percorso.stat().st_mtime_ns
+            chi = f.contribuente
+            if not any(chi.get(k) for k in ("cognome", "nome", "codice_fiscale")):
+                # Calcolo salvato senza nome: resta quello della cartella, o del file, in cui era.
+                chi = {"cognome": percorso.stem if percorso.parent == origine else percorso.parent.name}
+            cliente = cartella_cliente(archivio, chi, indice)
+        except (OSError, ValueError) as errore:
+            esito.non_letti.append((percorso, str(errore)))
+            continue
+        if cliente not in copie:
+            esito.clienti.append(cliente)
+            copie[cliente] = {d.percorso.read_bytes() for d in cliente.documenti() if d.tipo == "vecchio sito"}
+        if contenuto in copie[cliente]:
+            esito.presenti += 1
+            continue
+        anno = max(i.anno for i in f.immobili) or "anno ignoto"
+        copia = _libero(cliente.cartella, f"{anno} {_pulito(percorso.stem, 80)}", ".amn")
+        scrivi_nuovo(copia, contenuto)
+        os.utime(copia, ns=(data, data))
+        copie[cliente].add(contenuto)
+        esito.copiati += 1
     return esito
 
 

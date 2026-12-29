@@ -5,6 +5,7 @@ Mostra i risultati del motore e non contiene regole di calcolo. Tutto resta sul 
 from __future__ import annotations
 
 import sys
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
@@ -20,12 +21,14 @@ from PySide6.QtWidgets import (
 from . import DEDICA, NOME, __version__
 from .archivio import (CODICE_FISCALE, FATTISPECIE, Cliente, Documento, aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto,
                        cartella_cliente, cerca_clienti, conserva_amn, conserva_calcolo, conserva_f24, importa_archivio, leggi_dati,
-                       salva_aliquote, salva_caso, scegli_archivio)
+                       ricorda_vecchi, salva_aliquote, salva_caso, scegli_archivio, vecchi_ricordati)
+from .blocco import Blocco, clienti_per_anno, rifai_per_anno
 from .calcolo import Risultato, calcola
 from .campi import a_testo, coppie_da_testo, coppie_in_testo, da_testo, primo_errore
 from .caso import SCHEMA, caso_da_dati
 from .errori import ErroreCaso
 from .f24 import modulo_imu, note_di_stampa, righe_della_rata, scadenza_di
+from .finestra_blocco import ElencoBlocco, SceltaBlocco
 from .finestra_moduli import PaginaModuli
 from .norme import CARTELLA, CODICE_COMUNE, norme, tabella_comune
 from .pezzi import ARANCIO, BLU, CREMA, GHIACCIO, STILE, etichetta, pulsante, riga  # noqa: F401
@@ -207,9 +210,11 @@ class Finestra(QMainWindow):
         self.b_cartella = pulsante("Apri la cartella", lambda: self._apri_fuori(self.cliente.cartella))
         self.anno = QSpinBox(minimum=2020, maximum=2100, value=anno_da_preparare())
         self.anno.setAccessibleName("Anno da preparare")
-        self.anno.valueChanged.connect(lambda n: self.b_anno.setText(f"Prepara il {n}"))
+        self.b_tutti = pulsante(f"Rifai tutti per il {anno_da_preparare()}…", self.rifai_tutti,
+                                "Crea in una volta sola il caso dell'anno per tutti i clienti, dai loro ultimi calcoli.")
+        self.anno.valueChanged.connect(lambda n: (self.b_anno.setText(f"Prepara il {n}"), self.b_tutti.setText(f"Rifai tutti per il {n}…")))
         destra.addLayout(riga(self.b_apri, self.b_cartella))
-        destra.addLayout(riga(etichetta("Anno"), self.anno, self.b_anno))
+        destra.addLayout(riga(etichetta("Anno"), self.anno, self.b_anno, self.b_tutti))
         destra.addSpacing(8)
         destra.addWidget(etichetta("Archivio", "sezione"))
         self.dove = etichetta("", "tenue")
@@ -334,24 +339,82 @@ class Finestra(QMainWindow):
         if origine:
             self.importa(origine)
 
-    def importa(self, origine):
-        avanzamento = QProgressDialog("Copia dei vecchi file…", "", 0, 0, self)
+    def rifai_tutti(self):
+        """Il caso dell'anno nuovo per tutti i clienti. La cartella dei vecchi file si chiede solo la prima volta."""
+        if not self.puo_lasciare_il_caso() or not self._archivio_pronto():
+            return
+        anno, origine = self.anno.value(), vecchi_ricordati()
+        while True:
+            origine = origine or QFileDialog.getExistingDirectory(self, "Cartella con tutti i calcoli vecchi (.amn)")
+            if not origine:
+                return
+            try:
+                with self._attesa("Lettura dei vecchi calcoli…") as avanza:
+                    conti = clienti_per_anno(self.archivio, anno, origine, avanza)
+            except (OSError, ValueError) as errore:
+                self.errore(str(errore))
+                return
+            d = SceltaBlocco(self, anno, origine, conti)
+            risposta = d.exec()
+            if risposta == SceltaBlocco.CAMBIA:
+                origine = None
+                continue
+            if risposta == QDialog.DialogCode.Accepted and (b := self.crea_tutti(anno, d.dal.currentData(), origine, d.amn.isChecked())):
+                self.mostra_blocco(b)
+            return
+
+    def crea_tutti(self, anno: int, dal: int, origine, amn: bool = True) -> Blocco | None:
+        try:
+            with self._attesa(f"Calcoli {anno}…") as avanza:
+                b = rifai_per_anno(self.archivio, anno, dal, origine, amn, avanza)
+            ricorda_vecchi(origine)
+        except (OSError, ValueError) as errore:
+            self.errore(str(errore))
+            return None
+        finally:
+            self.aggiorna_clienti()
+        return b
+
+    def mostra_blocco(self, b: Blocco):
+        d = ElencoBlocco(self, b)
+        if d.exec() and d.scelto:
+            self.apri_rifatto(d.scelto)
+
+    def apri_rifatto(self, r):
+        self.cerca.clear()
+        self.cliente = r.cliente
+        self.aggiorna_clienti()
+        if r.percorso:
+            try:
+                self.apri_caso(r.cliente, r.percorso)
+            except (OSError, ValueError) as errore:
+                self.errore(str(errore))
+
+    @contextmanager
+    def _attesa(self, testo: str):
+        """Finestrella con il numero dei file fatti, mentre si lavora."""
+        avanzamento = QProgressDialog(testo, "", 0, 0, self)
         avanzamento.setCancelButton(None)
         avanzamento.setWindowModality(Qt.WindowModality.WindowModal)
         avanzamento.show()
 
         def avanza(n):
             if n % 20 == 0:
-                avanzamento.setLabelText(f"Copia dei vecchi file… {n}")
+                avanzamento.setLabelText(f"{testo} {n}")
                 QApplication.processEvents()
         try:
-            esito = importa_archivio(origine, self.archivio, avanza)
-        except (OSError, ValueError) as errore:
-            self.errore(str(errore))
-            return
+            yield avanza
         finally:
             avanzamento.close()
             avanzamento.deleteLater()
+
+    def importa(self, origine):
+        try:
+            with self._attesa("Copia dei vecchi file…") as avanza:
+                esito = importa_archivio(origine, self.archivio, avanza)
+        except (OSError, ValueError) as errore:
+            self.errore(str(errore))
+            return
         if len(esito.clienti) == 1:  # un cliente solo: si mostra subito
             self.cerca.clear()
             self.cliente = esito.clienti[0]

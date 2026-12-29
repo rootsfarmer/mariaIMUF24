@@ -19,6 +19,7 @@ from .campi import data, numero
 from .caso import in_toml, leggi_caso, scrivi_nuovo
 from .compila import compila, leggi_modulo, modello_vuoto, riassunto, scrivi_modello
 from .errori import ErroreCaso, descrizione
+from .blocco import rifai_per_anno, riassunto_blocco
 from .f24 import RATE, note_di_stampa, scadenza_di, scrivi_f24
 from .moduli import MODELLI
 from .ravvedimento import Pagamento, ravvedi
@@ -87,6 +88,12 @@ def _parser() -> argparse.ArgumentParser:
     x = azioni.add_parser("anno-nuovo", help="prepara il caso di un anno dal calcolo più recente del cliente")
     x.add_argument("anno", type=int)
     x.add_argument("testo", nargs="+", help="nome o codice fiscale, deve indicare un solo cliente")
+
+    x = azioni.add_parser("rifai-tutti", help="prepara il caso di un anno per tutti i clienti insieme")
+    x.add_argument("anno", type=int)
+    x.add_argument("--da", metavar="CARTELLA", help="cartella dei vecchi .amn, solo letta (altrimenti solo l'archivio)")
+    x.add_argument("--dal", type=int, metavar="ANNO", help="chi ha un calcolo da questo anno in poi (altrimenti l'anno prima)")
+    x.add_argument("--senza-amn", action="store_true", help="non crea i file .amn per il vecchio sito")
 
     v = s.add_parser("verifica-archivio", help="ricalcola tutti i .amn di una cartella e conta le differenze")
     v.add_argument("cartella")
@@ -221,6 +228,10 @@ def _clienti(a) -> int:
               f"Clienti in archivio: {len(cerca_clienti(archivio))}.")
         if a.elenco:
             print(*(f"- {p}: {motivo}" for p, motivo in esito.non_letti), sep="\n")
+        return 0
+    if a.azione == "rifai-tutti":
+        b = rifai_per_anno(archivio, a.anno, a.dal or a.anno - 1, a.da, not a.senza_amn)
+        print(riassunto_blocco(b))
         return 0
     trovati = cerca_clienti(archivio, " ".join(a.testo))
     if a.azione == "cerca":

@@ -7,6 +7,7 @@
 | 0.3 | **Archivio dei clienti**: ricerca, anno nuovo, calcoli conservati. **Finestra PySide6**: Clienti, Calcolo, Aliquote, F24. **Ravvedimento**, versamenti già eseguiti, eredi. Condizioni di comodato e inagibilità, pensionati esteri | fatta, in collaudo |
 | 0.4 | **Salvataggio in `.amn`**, che il vecchio sito riapre. Aliquote 2025 e 2026 di 25 comuni. Aliquote dell'anno prima caricate con un pulsante | fatta, in collaudo |
 | 0.5 | **F24 ordinario, semplificato ed ELIDE** per qualsiasi tributo: scheda «Altri F24», comandi `modello-f24` e `compila-f24`, strumenti `guida_f24` e `compila_f24` per le IA | fatta, in collaudo |
+| 0.5.1 | **Anno nuovo per tutti i clienti** con un pulsante, `clienti rifai-tutti` e `prepara_tutti`: elenco finale con importi e cose da controllare | fatta, in collaudo |
 | 0.6 | Aliquote 2027 dei comuni | quando escono |
 | 0.7 | Dichiarazione IMU | da valutare |
 | 0.3.1 | Importazione guidata dei `.amn`. Installatore Windows `.msi`, senza Python e senza amministratore | fatta, in collaudo |
@@ -25,6 +26,7 @@
 | Interessi | Semplici, giorni effettivi su 365, tasso di ogni anno, un solo arrotondamento finale |
 | Dati di legge e aliquote | File TOML con la fonte, mai nel codice |
 | Aliquota mancante | Il calcolo si ferma. Mai zero, mai l'aliquota di base in silenzio |
+| Aliquota non in tabella | Con l'anno nuovo si riprende per l'acconto quella del vecchio calcolo, solo se è dell'anno prima, con una nota da verificare |
 | Dati dei clienti | Solo sul computer, fuori dal repository. Le prove bloccano codici fiscali, email e `.amn` |
 | Finestra | PySide6, solo per mostrare: nessuna regola di calcolo. I campi si provano senza schermo |
 | Archivio | Cartelle e file leggibili, nessun database. Niente si sovrascrive, le versioni di prima restano |

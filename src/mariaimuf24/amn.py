@@ -294,8 +294,11 @@ def confronta(f: FileAmn) -> list[tuple[Decimal, Decimal]]:
     return esiti
 
 
-def caso_da_amn(f: FileAmn, nuovo_anno: int | None = None) -> tuple[dict, list[str]]:
-    """Dati del caso e note per chi controlla. Con `nuovo_anno` si riportano gli immobili a un altro anno."""
+def caso_da_amn(f: FileAmn, nuovo_anno: int | None = None, manca_tabella=lambda comune, anno: False) -> tuple[dict, list[str]]:
+    """Dati del caso e note per chi controlla. Con `nuovo_anno` si riportano gli immobili a un altro anno.
+
+    manca_tabella: dice se di un comune non si conoscono le aliquote di un anno. Allora per l'acconto si riprende quella che
+    era nel file, se è dell'anno prima."""
     if nuovo_anno and any(i.nostri for i in f.immobili):
         dati, prima = caso_da_amn(f)
         dati, note = porta_ad_anno(dati, nuovo_anno)
@@ -350,6 +353,10 @@ def caso_da_amn(f: FileAmn, nuovo_anno: int | None = None) -> tuple[dict, list[s
                             "verificare se c'è ancora, qui è riportato per tutto l'anno")
             if i.categoria == "area":
                 note.append(f"immobile {k}, area fabbricabile: aggiornare il valore venale al 1° gennaio {anno}")
+            if (i.anno == anno - 1 and i.aliquota and not i.esente and i.uso != "abitazione_principale"
+                    and manca_tabella(i.comune, i.anno)):
+                r["aliquota_acconto"] = _pulito(i.aliquota)
+                note.append(f"immobile {k}, aliquota {i.anno} del comune {i.comune} ripresa dal vecchio calcolo: verificarla")
         else:
             if not i.esente:
                 r["aliquota"] = _pulito(i.aliquota)

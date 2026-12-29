@@ -1,6 +1,10 @@
 Programma libero e gratuito per calcolare l'IMU e stampare l'F24, dedicato a Maria Linciano. In collaudo: controllare dati,
 aliquote e scadenze prima di pagare.
 
+**Novità della 0.5.1**
+- **«Rifai tutti per il 2027…»**, nella scheda Clienti: crea in una volta sola i calcoli dell'anno nuovo per tutti i clienti, dalla cartella dei vecchi `.amn`. Alla fine mostra l'elenco con acconto, saldo e cose da controllare.
+- I vecchi file non si toccano e chi ha già l'anno nuovo resta com'è: si può ripetere quando escono le aliquote. Fino ad allora il saldo è provvisorio.
+
 **Novità della 0.5**
 - F24 **ordinario, semplificato ed ELIDE** per qualsiasi tributo, sui modelli ufficiali dell'Agenzia delle Entrate.
 - Scheda «Altri F24»: si riempie il modello a video, con totali automatici, spiegazione di ogni casella e controlli.

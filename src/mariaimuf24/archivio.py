@@ -9,6 +9,7 @@
                                         2022 nome originale.amn            copia del vecchio file
                                         versioni/                          i casi prima di ogni modifica
     ARCHIVIO/_aliquote/F604.toml                                           aliquote aggiunte dallo studio
+    ARCHIVIO/_riepiloghi/2027 tutti i clienti ….csv                        elenco dell'anno nuovo fatto per tutti
 
 Niente si sovrascrive e niente si cancella. L'archivio sta fuori dalla cartella del programma.
 """
@@ -24,14 +25,14 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from .amn import caso_da_amn, leggi_amn
+from .amn import FileAmn, caso_da_amn, leggi_amn
 from .amn_scrivi import in_amn
 from .calcolo import Risultato
 from .caso import caso_da_dati, in_toml, in_valore, porta_ad_anno, scrivi_nuovo
 from .compila import compila, leggi_modulo, modulo_in_toml, scrivi_modello
 from .errori import ErroreCaso
 from .f24 import scrivi_f24
-from .norme import CODICE_COMUNE, norme
+from .norme import CODICE_COMUNE, norme, tabella_comune
 from .ravvedimento import Pagamento, voci
 from .resoconto import in_json, prospetto
 
@@ -45,14 +46,38 @@ DA_CONTROLLARE = "# DA CONTROLLARE: "
 
 # --- Cartella scelta ------------------------------------------------------------------------------
 
-def archivio_scelto() -> Path | None:
-    """Cartella ricordata su questo computer, oppure None."""
+def _ricordata(voce: str) -> Path | None:
     try:
         with open(IMPOSTAZIONI, "rb") as f:
-            scelto = tomllib.load(f).get("archivio")
+            scelto = tomllib.load(f).get(voce)
     except FileNotFoundError:
         return None
     return Path(scelto) if isinstance(scelto, str) and scelto else None
+
+
+def _ricorda(voce: str, cartella: Path) -> None:
+    try:
+        with open(IMPOSTAZIONI, "rb") as f:
+            dati = tomllib.load(f)
+    except (FileNotFoundError, tomllib.TOMLDecodeError):
+        dati = {}
+    dati[voce] = str(cartella)
+    IMPOSTAZIONI.write_text("".join(f"{k} = {in_valore(x)}\n" for k, x in dati.items()), encoding="utf-8")
+
+
+def archivio_scelto() -> Path | None:
+    """Cartella ricordata su questo computer, oppure None."""
+    return _ricordata("archivio")
+
+
+def vecchi_ricordati() -> Path | None:
+    """Cartella dei vecchi file .amn usata l'ultima volta per l'anno nuovo di tutti, se c'è ancora."""
+    cartella = _ricordata("vecchi")
+    return cartella if cartella and cartella.is_dir() else None
+
+
+def ricorda_vecchi(cartella) -> None:
+    _ricorda("vecchi", Path(cartella).resolve())
 
 
 def _non_adatta(cartella: Path) -> str | None:
@@ -80,7 +105,7 @@ def scegli_archivio(cartella) -> Path:
     if cartella.is_dir():
         _controlla_archivio(cartella)
     cartella.mkdir(parents=True, exist_ok=True)
-    IMPOSTAZIONI.write_text(f"archivio = {in_valore(str(cartella))}\n", encoding="utf-8")
+    _ricorda("archivio", cartella)
     return cartella
 
 
@@ -161,15 +186,25 @@ def _indice(archivio: Path) -> dict[str, Cliente]:
     return {c.codice_fiscale or _semplice(c.nome): c for c in cerca_clienti(archivio)}
 
 
+def _nome_e_codice(contribuente: dict) -> tuple[str, str]:
+    cf = re.sub(r"\s", "", str(contribuente.get("codice_fiscale") or "")).upper()
+    return (_pulito(f"{contribuente.get('cognome') or ''} {contribuente.get('nome') or ''}").upper(),
+            cf if CODICE_FISCALE.fullmatch(cf) else "")
+
+
+def chiave_cliente(contribuente: dict) -> str:
+    """Che cosa distingue un cliente dall'altro: il codice fiscale o, se manca, il nome."""
+    nome, cf = _nome_e_codice(contribuente)
+    return cf or _semplice(nome)
+
+
 def cartella_cliente(archivio: Path, contribuente: dict, indice: dict[str, Cliente] | None = None) -> Cliente:
     """Il cliente con quel codice fiscale, oppure uno nuovo. Senza codice fiscale vale il nome."""
-    cf = re.sub(r"\s", "", str(contribuente.get("codice_fiscale") or "")).upper()
-    cf = cf if CODICE_FISCALE.fullmatch(cf) else ""
-    nome = _pulito(f"{contribuente.get('cognome') or ''} {contribuente.get('nome') or ''}").upper()
+    nome, cf = _nome_e_codice(contribuente)
     if not nome and not cf:
         raise ErroreCaso("Servono almeno il cognome o il codice fiscale del cliente.")
     indice = _indice(archivio) if indice is None else indice
-    chiave = cf or _semplice(nome)
+    chiave = chiave_cliente(contribuente)
     if chiave not in indice:
         nuova = Path(archivio) / f"{nome} {cf}".strip()
         nuova.mkdir()
@@ -195,10 +230,19 @@ class Importazione:
     non_letti: list[tuple[Path, str]] = field(default_factory=list)
 
 
-def importa_archivio(origine, archivio: Path, avanza=lambda n: None) -> Importazione:
+def contribuente_del_file(f: FileAmn, percorso: Path, origine: Path | None) -> dict:
+    chi = f.contribuente
+    if any(chi.get(k) for k in ("cognome", "nome", "codice_fiscale")):
+        return chi
+    # Calcolo salvato senza nome: resta quello della cartella, o del file, in cui era.
+    return {"cognome": percorso.stem if percorso.parent == origine else percorso.parent.name}
+
+
+def importa_archivio(origine, archivio: Path, avanza=lambda n: None, dal: int = 0) -> Importazione:
     """Copia ogni .amn leggibile nella cartella del suo cliente. Si può ripetere: i file già copiati si saltano.
 
     origine: una cartella, con tutte le sue sottocartelle, oppure un elenco di file .amn.
+    dal: si saltano i calcoli degli anni prima.
     """
     archivio = Path(archivio).resolve()
     if isinstance(origine, (list, tuple)):
@@ -213,19 +257,18 @@ def importa_archivio(origine, archivio: Path, avanza=lambda n: None) -> Importaz
         separati = not (origine.is_relative_to(archivio) or archivio.is_relative_to(origine))
     if not separati:
         raise ErroreCaso("L'archivio nuovo e la cartella dei vecchi file devono essere separati.")
-    esito, indice, copie = Importazione(), _indice(archivio), {}
+    esito, indice, copie, letti = Importazione(), _indice(archivio), {}, 0
     for percorso in file:
         if percorso.suffix.lower() != ".amn":
             continue
-        avanza(esito.copiati + esito.presenti + len(esito.non_letti) + 1)
+        letti += 1
+        avanza(letti)
         try:
             f = leggi_amn(percorso)
+            if max(i.anno for i in f.immobili) < dal:
+                continue
             contenuto, data = percorso.read_bytes(), percorso.stat().st_mtime_ns
-            chi = f.contribuente
-            if not any(chi.get(k) for k in ("cognome", "nome", "codice_fiscale")):
-                # Calcolo salvato senza nome: resta quello della cartella, o del file, in cui era.
-                chi = {"cognome": percorso.stem if percorso.parent == origine else percorso.parent.name}
-            cliente = cartella_cliente(archivio, chi, indice)
+            cliente = cartella_cliente(archivio, contribuente_del_file(f, percorso, origine), indice)
         except (OSError, ValueError) as errore:
             esito.non_letti.append((percorso, str(errore)))
             continue
@@ -293,7 +336,8 @@ def anno_nuovo(cliente: Cliente, anno: int, da: Path | None = None) -> tuple[Pat
             raise ErroreCaso(f"Per questo cliente non c'è nessun calcolo di anni prima del {anno}.")
         da = origini[0].percorso
     if da.suffix.lower() == ".amn":
-        dati, note = caso_da_amn(leggi_amn(da), anno)
+        studio = aliquote_dello_studio(cliente.cartella.parent)
+        dati, note = caso_da_amn(leggi_amn(da), anno, lambda comune, a: str(a) not in tabella_comune(comune, studio))
     else:
         dati, note = porta_ad_anno(leggi_dati(da)[0], anno)
     stessi = Counter(d.anno for d in origini)[next((d.anno for d in origini if d.percorso == da), 0)]

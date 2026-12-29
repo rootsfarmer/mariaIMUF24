@@ -5,7 +5,7 @@
 Programma libero e gratuito per calcolare l'**IMU** e le righe del modello **F24** (acconto e saldo),
 per Windows e Linux. Pensato per CAF, studi e cittadini. Dedicato a Maria Linciano.
 
-> Versione 0.5.0, in collaudo. Controllare dati, aliquote e scadenze prima di pagare.
+> Versione 0.5.1, in collaudo. Controllare dati, aliquote e scadenze prima di pagare.
 
 ## Cosa fa
 
@@ -64,6 +64,9 @@ oppure un menu nel terminale se la finestra non è installata.
 
 1. **Clienti**: premere «Importa i vecchi file .amn…». La prima volta il programma propone una cartella nuova per
    l'archivio, separata dai vecchi file. Oppure creare un cliente. «Prepara il 2027» crea il caso dell'anno dal calcolo più recente.
+   **«Rifai tutti per il 2027…»** lo fa per tutti i clienti insieme, dalla cartella dei vecchi calcoli: si sceglie da quale anno
+   partire e alla fine compare l'elenco con acconto, saldo e cose da controllare. I vecchi file non si toccano e chi ha già il
+   caso nuovo resta com'è: si può ripetere quando escono le aliquote.
 2. **Calcolo**: controllare le note, gli immobili e il contribuente. Il totale si aggiorna mentre si scrive.
 3. **Aliquote**: aggiungere una volta l'aliquota di un comune, con la delibera. Vale per tutti i clienti.
 4. **F24**: scegliere acconto, saldo o tutto insieme e il giorno del pagamento, poi creare il PDF. Dopo la scadenza il
@@ -90,6 +93,7 @@ mariaimuf24 clienti scegli CARTELLA                     # dove tenere l'archivio
 mariaimuf24 clienti importa CARTELLA_VECCHI_AMN         # copia ogni .amn nella cartella del suo cliente
 mariaimuf24 clienti cerca rossi
 mariaimuf24 clienti anno-nuovo 2027 rossi mario
+mariaimuf24 clienti rifai-tutti 2027 --da VECCHI_CALCOLI [--dal 2025] [--senza-amn]
 mariaimuf24 verifica-archivio CARTELLA                  # ricalcola i .amn e conta le differenze
 ```
 
@@ -168,7 +172,7 @@ pip install -e ".[mcp,pdf]"
 claude mcp add mariaimuf24 -- mariaimuf24-mcp
 ```
 
-Strumenti: `calcola_imu`, `stampa_f24`, `guida_f24`, `compila_f24`, `importa_amn`, `salva_amn`, `cerca_cliente` e `prepara_anno`. Il calcolo avviene sul
+Strumenti: `calcola_imu`, `stampa_f24`, `guida_f24`, `compila_f24`, `importa_amn`, `salva_amn`, `cerca_cliente`, `prepara_anno` e `prepara_tutti`. Il calcolo avviene sul
 computer. All'IA arrivano comune, categorie, quote e importi, non i dati del contribuente né le descrizioni, salvo
 richiesta con `anonimo=False`. Fanno eccezione gli ultimi due: mostrano il nome del cliente cercato e i suoi file.
 

@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal as D
 
 import pytest
-from test_amn import nuovo, scrivi
+from test_amn import TESTA, nuovo, scrivi
 
 from mariaimuf24 import archivio as arch
 from mariaimuf24.campi import a_testo, coppie_da_testo, coppie_in_testo, da_testo, primo_errore
@@ -419,3 +419,38 @@ def test_caselle_dentro_il_modello(f):
         posti = [w.geometry() for w, *_ in f.altri.foglio.posti]
         assert all(f.altri.foglio.rect().contains(g) for g in posti)
         assert not any(a.intersects(b) for i, a in enumerate(posti) for b in posti[i + 1:])
+
+
+def test_rifai_tutti_dall_archivio_vecchio(f, tmp_path, monkeypatch):
+    from mariaimuf24.archivio import vecchi_ricordati
+    m, vecchi = f.modulo, tmp_path / "vecchi"
+    for nome, anno in (("ALFA", 2026), ("BETA", 2025)):
+        (vecchi / nome).mkdir(parents=True)
+        scrivi(vecchi / nome, nuovo(), anno=anno, testa=TESTA.replace("ESEMPIO", nome))
+    chieste, visti = [], []
+    monkeypatch.setattr(m.QFileDialog, "getExistingDirectory", lambda *_: chieste.append(1) or str(vecchi))
+    monkeypatch.setattr(m.SceltaBlocco, "exec", lambda d: visti.append(d.dal.itemText(0)) or m.QDialog.DialogCode.Accepted)
+
+    def elenco(d):
+        visti.append([d.tabella.item(0, k).text() for k in range(4)])
+        d.apri()
+        return True
+    monkeypatch.setattr(m.ElencoBlocco, "exec", elenco)
+    f.anno.setValue(2027)
+    assert "2027" in f.b_tutti.text()
+    f.b_tutti.click()
+    assert visti[0] == "Chi ha un calcolo del 2026: 1 cliente" and visti[1][:2] == ["ALFA NICOLÒ NINO", "Creato"] and "*" in visti[1][3]
+    assert f.pagine.currentIndex() == m.CALCOLO and f.dati["anno"] == 2027 and f.elenco.count() == 1
+    assert vecchi_ricordati() == vecchi.resolve()
+    f.b_tutti.click()
+    assert len(chieste) == 1 and visti[3][1] == "C'era già"   # la seconda volta la cartella non si chiede
+
+
+def test_rifai_tutti_cambia_cartella_o_annulla(f, tmp_path, monkeypatch):
+    m = f.modulo
+    chieste, risposte = [], iter((m.SceltaBlocco.CAMBIA, m.QDialog.DialogCode.Rejected))
+    monkeypatch.setattr(m.QFileDialog, "getExistingDirectory", lambda *_: chieste.append(1) or str(tmp_path / "vuota"))
+    (tmp_path / "vuota").mkdir()
+    monkeypatch.setattr(m.SceltaBlocco, "exec", lambda d: next(risposte))
+    f.rifai_tutti()
+    assert len(chieste) == 2 and not f.elenco.count()

@@ -15,6 +15,7 @@ from .amn import caso_da_amn, leggi_amn
 from .amn_scrivi import in_amn
 from .archivio import (aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto, cerca_clienti, con_contribuente,
                        conserva_amn, conserva_calcolo, conserva_f24, conserva_modulo, e_in_archivio)
+from .blocco import riassunto_blocco, rifai_per_anno
 from .calcolo import calcola
 from .campi import data
 from .caso import in_toml, leggi_caso, scrivi_nuovo
@@ -234,6 +235,20 @@ def prepara_anno(cliente: str, anno: int) -> str:
     except (OSError, ValueError) as errore:
         return f"Errore: {descrizione(errore, True)}"
     return "\n".join([f"Caso creato: {nuovo}", "Da controllare:"] + [f"- {n}" for n in note])
+
+
+@server.tool()
+def prepara_tutti(anno: int, dal: int | None = None, cartella_vecchi: str | None = None) -> str:
+    """Crea il caso di un anno nuovo per tutti i clienti insieme. Usarlo solo se l'utente lo chiede. Non sovrascrive niente.
+
+    dal: rifà chi ha un calcolo da questo anno in poi; senza, l'anno prima di `anno`.
+    cartella_vecchi: cartella dei vecchi .amn, solo letta; senza, si usa solo l'archivio dei clienti.
+    Risponde con i numeri e con il percorso di un elenco che contiene nomi: aprirlo solo se l'utente lo chiede.
+    """
+    try:
+        return riassunto_blocco(rifai_per_anno(apri_archivio(), anno, dal or anno - 1, cartella_vecchi or None))
+    except (OSError, ValueError) as errore:
+        return f"Errore: {descrizione(errore, True)}"
 
 
 def main() -> None:

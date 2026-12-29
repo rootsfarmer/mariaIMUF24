@@ -33,6 +33,10 @@ jobs:
           $python = $env:PATH; $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           & "$dove\mariaimuf24-comandi.exe" calcola esempi/tutti_i_casi.toml
           if ($LASTEXITCODE) { throw "Calcolo non riuscito" }
+          foreach ($m in "f24_ordinario", "f24_affitto_elide") {
+            & "$dove\mariaimuf24-comandi.exe" compila-f24 "esempi/$m.toml" -o "$env:RUNNER_TEMP\$m.pdf"
+            if ($LASTEXITCODE -or -not (Test-Path "$env:RUNNER_TEMP\$m.pdf")) { throw "F24 non riuscito: $m" }
+          }
           $f = Start-Process "$dove\mariaIMUF24.exe" -PassThru
           Start-Sleep 8
           if ($f.HasExited) { throw "La finestra non si apre" }

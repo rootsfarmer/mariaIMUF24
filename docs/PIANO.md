@@ -6,8 +6,9 @@
 | 0.2 | **F24 in PDF** sul modello semplificato ufficiale: acconto, saldo, unica soluzione | fatta, in collaudo |
 | 0.3 | **Archivio dei clienti**: ricerca, anno nuovo, calcoli conservati. **Finestra PySide6**: Clienti, Calcolo, Aliquote, F24. **Ravvedimento**, versamenti già eseguiti, eredi. Condizioni di comodato e inagibilità, pensionati esteri | fatta, in collaudo |
 | 0.4 | **Salvataggio in `.amn`**, che il vecchio sito riapre. Aliquote 2025 e 2026 di 25 comuni. Aliquote dell'anno prima caricate con un pulsante | fatta, in collaudo |
-| 0.5 | Aliquote 2027 dei comuni | quando escono |
-| 0.6 | Dichiarazione IMU | da valutare |
+| 0.5 | **F24 ordinario, semplificato ed ELIDE** per qualsiasi tributo: scheda «Altri F24», comandi `modello-f24` e `compila-f24`, strumenti `guida_f24` e `compila_f24` per le IA | fatta, in collaudo |
+| 0.6 | Aliquote 2027 dei comuni | quando escono |
+| 0.7 | Dichiarazione IMU | da valutare |
 | 0.3.1 | Importazione guidata dei `.amn`. Installatore Windows `.msi`, senza Python e senza amministratore | fatta, in collaudo |
 | 1.0 | Pacchetto Linux, dopo il collaudo dell'acconto di giugno 2027 | |
 
@@ -16,7 +17,8 @@
 | Tema | Scelta |
 |---|---|
 | Linguaggio | Python 3.11+, motore senza dipendenze esterne. pypdf e reportlab solo per la stampa |
-| Modello F24 | Semplificato: un foglio con le due copie, 10 righe. L'ordinario serve solo per compensare con INPS o altri enti |
+| Modello F24 | Semplificato: un foglio con le due copie, 10 righe. A scelta l'ordinario |
+| Altri F24 | Una sola tabella di misure (`moduli.py`) per stampa e finestra. Una sola forma dei dati per persone, comandi e IA. I codici si controllano nel formato, non si indovinano |
 | Conti | Frazioni esatte, arrotondamento solo a fine immobile e a fine riga F24 |
 | Riduzioni con condizioni | Comodato, inagibilità, pensionato estero: si applicano solo se ogni condizione è confermata. Con l'anno nuovo si confermano di nuovo |
 | Ravvedimento | Automatico quando il giorno del pagamento viene dopo la scadenza. Acconto e saldo su righe separate |
@@ -35,8 +37,18 @@
 
 Scaricate il 23/12/2026 dalle pagine "Modello e istruzioni" dell'Agenzia delle Entrate:
 [F24 semplificato](https://www.agenziaentrate.gov.it/portale/schede/pagamenti/f24-semplificato/modello-e-istruzioni-f24-semplificato),
-con le sue avvertenze. Il modello vuoto è in `src/mariaimuf24/dati/f24_semplificato.pdf`, senza modifiche.
-È l'unico PDF ammesso nel repository: la prova sulla privacy ne controlla l'impronta.
+con le sue avvertenze. Il 29/12/2026
+[F24 ordinario](https://www.agenziaentrate.gov.it/portale/schede/pagamenti/f24/modello-e-istruzioni-f24) ed
+[F24 ELIDE](https://www.agenziaentrate.gov.it/portale/schede/pagamenti/f24-elementi-identificativi-f24elide/modello-e-istruzioni-f24elide), con le avvertenze.
+I tre modelli vuoti sono in `src/mariaimuf24/dati/f24_*.pdf`, senza modifiche; le immagini `f24_*.png` della finestra vengono da lì.
+Sono gli unici PDF ammessi nel repository: la prova sulla privacy ne controlla l'impronta.
+
+Codici in `dati/f24.toml`, letti sui documenti dell'Agenzia:
+- affitti con ELIDE: Risoluzione 14/E del 24/01/2014;
+- atti privati con ordinario o semplificato, sezione Erario:
+  [Risoluzione 9/E del 20/02/2020](https://www.agenziaentrate.gov.it/portale/documents/20143/2350628/RISOLUZIONE+F24+ATTI+PRIVATI.pdf/baed4898-952c-96e8-a26b-3e1bc63f4634);
+- codici identificativi del secondo codice fiscale: tabella dell'08/10/2025; tipi dell'ELIDE: tabella del 2016;
+- chi può usare la carta: [Come effettuare i versamenti](https://www.agenziaentrate.gov.it/portale/schede/pagamenti/f24/come-effettuare-versamenti-f24).
 
 ## Norme lette su Normattiva il 28/12/2026
 
@@ -67,7 +79,10 @@ ricalcola lì un immobile può cambiare qualche centesimo.
   sconosciuti, perché non compaiono in nessun vecchio file: servono per alcuni testi con la «k» minuscola o con simboli.
 - Porto Cesareo 2026: aliquota del comodato previsto dalla legge (6,82 o 6,6 per mille), da chiedere al comune.
 
-- Accettazione allo sportello di un F24 stampato dal programma: da provare con il primo pagamento vero.
+- Accettazione allo sportello di un F24 stampato dal programma: da provare con il primo pagamento vero, per ognuno dei tre modelli.
+- Codici degli avvisi per atti privati e successioni (A146, A148, A151, A152, A196, A197): le Risoluzioni 73/E e 76/E del 2020 li hanno in
+  parte rinominati e non sono state lette. Il programma li accetta come ogni codice, senza descrizione.
+- Lunghezza di alcuni codici INPS, INAIL e altri enti: presa dai limiti del vecchio sito, non da una fonte ufficiale.
 - Compilazione della detrazione in acconto e saldo: divisa secondo i mesi di ogni semestre.
 - Cumulo fra comodato e immobile storico, oggi bloccato. Comodato e inagibilità si escludono: la casa deve essere abitata
   nel primo caso e non usata nel secondo (c. 747).

@@ -69,10 +69,11 @@ def f(tmp_path, monkeypatch):
     w.errore = w.informa = w.messaggi.append
     w._apri_fuori = w.aperti.append
     w.chiedi_se_salvare = lambda: "no"
+    w.chiedi = lambda *testi, **_: pytest.fail(f"domanda inattesa: {testi[0]}")   # una finestra di domanda fermerebbe le prove
     w.modulo = modulo
     w.usa_archivio(tmp_path / "clienti")
     yield w
-    w.modificato = False
+    w.modificato = w.altri.modificato = False
     w.close()
 
 
@@ -336,3 +337,85 @@ def test_aliquote_dell_anno_prima(f):
     assert f.aliquote["altri_fabbricati"].text() == "10,6"
     f.anno_aliquote.setValue(2012)
     assert not f.b_anno_prima.isEnabled()
+
+
+# --- Altri F24 ---
+
+def riempi(foglio, dove, n, **campi):
+    for campo, x in campi.items():
+        w = foglio.righe[dove][n][campo]
+        w.setChecked(x) if isinstance(x, bool) else w.setText(x)
+
+
+def test_altri_f24_a_mano(f):
+    from mariaimuf24.compila import compila as controlla
+    from mariaimuf24.compila import leggi_modulo
+    f.vai(f.modulo.MODULI)
+    p = f.altri
+    assert p.nome == "ordinario" and not p.b_crea.isEnabled()
+    p.foglio.scrivi_persona({"codice_fiscale": CF, "cognome": "Rossi", "nome": "Anna", "sesso": "F", "data_nascita": date(1950, 3, 10)})
+    riempi(p.foglio, "erario", 0, tributo="4001", rateazione="0101", anno="2026", debito="100,5")
+    p.foglio.righe["erario"][0]["debito"].editingFinished.emit()
+    assert p.foglio.righe["erario"][0]["debito"].text() == "100,50" and p.totale.text() == "€ 100,50"
+    riempi(p.foglio, "locali", 1, ente="F604", tributo="3918", anno="2026", immobili="1", acconto=True)
+    assert "riga 2: manca l'importo" in p.avviso.text() and not p.b_crea.isEnabled()
+    riempi(p.foglio, "locali", 1, debito="300")
+    assert p.b_crea.isEnabled() and p.foglio.somme["locali", "saldo"].text() == "300,00" and "domicilio" in p.note.text()
+    pdf = p.crea()
+    assert pdf.is_file() and f.aperti == [pdf] and not p.modificato and CF in pdf.parent.name
+    [salvato] = [d for d in arch.Cliente(pdf.parent).documenti() if d.tipo == "modulo"]
+    c = controlla(leggi_modulo(salvato.percorso))
+    assert c.saldo == D("400.50") and c.righe["locali"][0]["acconto"]
+    p.svuota()
+    assert p.totale.text() == "—" and p.foglio.persona() == {}
+    p.apri(salvato.percorso)
+    assert controlla(p.foglio.leggi()).righe == c.righe and p.foglio.persona()["data_nascita"] == date(1950, 3, 10)
+
+
+def test_altri_f24_elide_e_cliente(f):
+    caso_completo(f)
+    assert f.salva()
+    f.vai(f.modulo.MODULI)
+    p = f.altri
+    p.foglio.testata["contribuente.codice_fiscale"].setText(CF)
+    p.foglio.testata["contribuente.codice_fiscale"].editingFinished.emit()   # cliente già in archivio
+    assert p.foglio.persona()["cognome"] == "Rossi"
+    p.scegli("elide")
+    assert p.foglio.persona()["codice_fiscale"] == CF   # cambiando modello la persona resta
+    riempi(p.foglio, "versamenti", 0, tipo="F", codice="1501", anno="2026", debito="67")
+    assert "codice del contratto" in p.avviso.text()
+    riempi(p.foglio, "versamenti", 0, elementi="TMD13T001072500AB")
+    assert p.b_crea.isEnabled() and "codice 63" in p.note.text()
+    assert p.crea().is_file()
+    f.modulo.PaginaModuli.puo_lasciare(p)
+
+
+def test_dal_calcolo_agli_altri_f24(f):
+    caso_completo(f)
+    f.vai(f.modulo.F24)
+    f.rate["acconto"].setChecked(True)
+    f.pagamento.setText("16/06/2027")
+    f.ritocca()
+    assert f.altri.nome == "semplificato" and f.pagine.currentWidget() is f.altri and f.altri.totale.text() == "€ " + f.v_f24.text()[2:]
+    assert not f.altri.scadenza.text() and "16/06/2027" in f.con_scadenza.text()   # facoltativa
+    f.ordinario.setChecked(True)
+    f.con_scadenza.setChecked(True)
+    f.ritocca()
+    assert f.altri.scadenza.text() == "16/06/2027" and f.altri.leggi()["scadenza"] == date(2027, 6, 16)
+    assert f.altri.nome == "ordinario" and f.altri.foglio.leggi()["locali"][0]["ente"] == "F604"
+    assert f.stampa().is_file()
+    f.altri.cambiato()
+    f.chiedi = lambda *_: -1   # non vuole perdere quello che ha scritto
+    f.altri.svuota()
+    assert f.altri.foglio.leggi()["locali"][0]
+    f.altri.modificato = False
+
+
+def test_caselle_dentro_il_modello(f):
+    """Nessuna casella esce dal foglio o ne copre un'altra."""
+    f.vai(f.modulo.MODULI)
+    for nome in ("ordinario", "semplificato", "elide"):
+        f.altri.scegli(nome)
+        posti = [w.geometry() for w, *_ in f.altri.foglio.posti]
+        assert all(f.altri.foglio.rect().contains(g) for g in posti)
+        assert not any(a.intersects(b) for i, a in enumerate(posti) for b in posti[i + 1:])

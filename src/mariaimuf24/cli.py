@@ -1,4 +1,4 @@
-"""Riga di comando: importa, calcola, salva-amn, f24, ravvedimento, clienti, verifica-archivio."""
+"""Riga di comando: importa, calcola, salva-amn, f24, modello-f24, compila-f24, ravvedimento, clienti, verifica-archivio."""
 from __future__ import annotations
 
 import argparse
@@ -12,13 +12,15 @@ from pathlib import Path
 from . import DEDICA, NOME, __version__
 from .amn import caso_da_amn, confronta, leggi_amn
 from .amn_scrivi import in_amn
-from .archivio import (aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto, cerca_clienti, conserva_amn,
-                       conserva_calcolo, conserva_f24, e_in_archivio, importa_archivio, scegli_archivio)
+from .archivio import (aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto, cerca_clienti, con_contribuente, conserva_amn,
+                       conserva_calcolo, conserva_f24, conserva_modulo, e_in_archivio, importa_archivio, scegli_archivio)
 from .calcolo import calcola
 from .campi import data, numero
 from .caso import in_toml, leggi_caso, scrivi_nuovo
-from .errori import descrizione
-from .f24 import RATE, note_di_stampa, scrivi_f24
+from .compila import compila, leggi_modulo, modello_vuoto, riassunto, scrivi_modello
+from .errori import ErroreCaso, descrizione
+from .f24 import RATE, note_di_stampa, scadenza_di, scrivi_f24
+from .moduli import MODELLI
 from .ravvedimento import Pagamento, ravvedi
 from .resoconto import AVVERTENZA, LINK_DONAZIONI, euro, in_json, in_testo, prospetto
 
@@ -46,13 +48,26 @@ def _parser() -> argparse.ArgumentParser:
     w.add_argument("-o", "--uscita", help="nuovo file .amn, mai sovrascritto (altrimenti accanto al caso)")
     w.add_argument("--aliquote", metavar="CARTELLA", help="cartella con le proprie tabelle dei comuni")
 
-    f = s.add_parser("f24", help="stampa in PDF il modello F24 semplificato di un caso TOML")
+    f = s.add_parser("f24", help="stampa in PDF il modello F24 dell'IMU di un caso TOML")
     f.add_argument("caso")
     f.add_argument("--rata", choices=RATE, required=True, help="unica: acconto e saldo insieme")
     f.add_argument("--variati", action="store_true", help="barra la casella «immobili variati»")
+    f.add_argument("--modello", choices=("semplificato", "ordinario"), default="semplificato")
+    f.add_argument("--scadenza", action="store_true", help="scrive in piccolo in alto entro quando pagare")
     _come_si_paga(f)
     f.add_argument("-o", "--uscita", help="nuovo file PDF, mai sovrascritto (altrimenti accanto al caso)")
     f.add_argument("--aliquote", metavar="CARTELLA", help="cartella con le proprie tabelle dei comuni")
+
+    m = s.add_parser("modello-f24", help="crea un file da riempire per un F24 qualsiasi, con la spiegazione dei campi")
+    m.add_argument("modello", choices=MODELLI)
+    m.add_argument("-o", "--uscita", help="nuovo file TOML, mai sovrascritto (altrimenti a video)")
+
+    m = s.add_parser("compila-f24", help="controlla un F24 ordinario, semplificato o ELIDE riempito e lo stampa in PDF")
+    m.add_argument("file", help="file TOML creato con modello-f24")
+    m.add_argument("-o", "--uscita", help="nuovo file PDF, mai sovrascritto (altrimenti accanto al file)")
+    m.add_argument("--cliente", metavar="NOME", help="prende i dati della persona dall'archivio e salva nella sua cartella")
+    m.add_argument("--scadenza", type=data, metavar="GG/MM/AAAA", help="la scrive in piccolo in alto, come promemoria")
+    m.add_argument("--controlla", action="store_true", help="solo controlli e totali, senza PDF")
 
     x = s.add_parser("ravvedimento", help="sanzione e interessi su un importo qualsiasi, senza un caso")
     x.add_argument("importo", type=numero, help="imposta non versata, es. 250,00")
@@ -92,7 +107,8 @@ def main(argv: list[str] | None = None) -> int:
             flusso.reconfigure(encoding="utf-8")
     a = _parser().parse_args(argv)
     try:
-        return {"importa": _importa, "calcola": _calcola, "salva-amn": _salva_amn, "f24": _f24, "ravvedimento": _ravvedimento, "clienti": _clienti, "verifica-archivio": _verifica}[a.comando](a)
+        return {"importa": _importa, "calcola": _calcola, "salva-amn": _salva_amn, "f24": _f24,
+                "modello-f24": _modello_f24, "compila-f24": _compila_f24, "ravvedimento": _ravvedimento, "clienti": _clienti, "verifica-archivio": _verifica}[a.comando](a)
     except (OSError, ValueError) as errore:
         print(f"Errore: {descrizione(errore, getattr(a, 'anonimo', False))}", file=sys.stderr)
         return 2
@@ -146,17 +162,51 @@ def _ravvedimento(a) -> int:
 def _f24(a) -> int:
     come = Pagamento(a.pagamento, a.erede, a.schema_di_atto, a.variati)
     r = calcola(leggi_caso(a.caso), a.aliquote or aliquote_dello_studio())
-    caso = Path(a.caso)
+    caso, entro = Path(a.caso), scadenza_di(r, a.rata, come) if a.scadenza else None
     if a.uscita is None and e_in_archivio(caso, archivio_scelto()):
-        uscita, fogli = conserva_f24(caso.parent, r, a.rata, come)
+        uscita, fogli = conserva_f24(caso.parent, r, a.rata, come, a.modello, entro)
     else:
         uscita = a.uscita or caso.with_name(f"{caso.stem}_F24_{r.caso.anno}_{a.rata}.pdf")
-        fogli = scrivi_f24(r, a.rata, uscita, come)
+        fogli = scrivi_f24(r, a.rata, uscita, come, a.modello, entro)
     print(f"F24 salvato in {uscita}" + (f": {fogli} fogli, da pagare tutti." if fogli > 1 else "."))
     print(f"\n{prospetto(r, a.rata, come)}\n\nDA CONTROLLARE")
     for n in note_di_stampa(r, a.rata, come):
         print(f"- {n}")
     print(f"\n{AVVERTENZA}")
+    return 0
+
+
+def _modello_f24(a) -> int:
+    testo = modello_vuoto(a.modello)
+    if a.uscita is None:
+        print(testo, end="")
+    else:
+        scrivi_nuovo(a.uscita, testo)
+        print(f"File da riempire: {a.uscita}")
+    return 0
+
+
+def _compila_f24(a) -> int:
+    dati, cliente = leggi_modulo(a.file), None
+    if a.cliente:
+        trovati = cerca_clienti(apri_archivio(), a.cliente)
+        if len(trovati) != 1:
+            raise ErroreCaso(f"Clienti trovati: {len(trovati)}. Scrivere il nome completo o il codice fiscale.")
+        cliente = trovati[0]
+        dati = con_contribuente(dati, cliente)
+    if a.scadenza:
+        dati["scadenza"] = a.scadenza
+    c = compila(dati)
+    if not a.controlla:
+        if cliente and not a.uscita:
+            uscita, fogli = conserva_modulo(cliente.cartella, dati)
+        else:
+            uscita = a.uscita or Path(a.file).with_suffix(".pdf")
+            fogli = scrivi_modello(c, uscita)
+        print(f"F24 salvato in {uscita}" + (f": {fogli} F24, da pagare tutti." if fogli > 1 else ".") + "\n")
+    print(riassunto(c) + "\n\nDA CONTROLLARE")
+    for n in c.note:
+        print(f"- {n}")
     return 0
 
 

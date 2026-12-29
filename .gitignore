@@ -14,7 +14,7 @@ archivio_decodificato/
 dati_studio/
 *.amn
 *.pdf
-!src/mariaimuf24/dati/f24_semplificato.pdf
+!src/mariaimuf24/dati/f24_*.pdf
 *.eml
 *.toml
 !pyproject.toml

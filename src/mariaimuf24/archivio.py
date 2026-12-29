@@ -5,6 +5,7 @@
                                         2027 F24 acconto 2027-05-30 101501.pdf
                                         2027 F24 acconto ravvedimento ….txt  sanzione e interessi spiegati
                                         2027 IMU 2027-05-30 101500.amn     lo stesso calcolo, da riaprire sul vecchio sito
+                                        2027 F24 elide 2027-05-30 101502.toml  un F24 compilato a mano, da riaprire e ristampare
                                         2022 nome originale.amn            copia del vecchio file
                                         versioni/                          i casi prima di ogni modifica
     ARCHIVIO/_aliquote/F604.toml                                           aliquote aggiunte dallo studio
@@ -19,7 +20,7 @@ import tomllib
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -27,6 +28,7 @@ from .amn import caso_da_amn, leggi_amn
 from .amn_scrivi import in_amn
 from .calcolo import Risultato
 from .caso import caso_da_dati, in_toml, in_valore, porta_ad_anno, scrivi_nuovo
+from .compila import compila, leggi_modulo, modulo_in_toml, scrivi_modello
 from .errori import ErroreCaso
 from .f24 import scrivi_f24
 from .norme import CODICE_COMUNE, norme
@@ -37,6 +39,7 @@ IMPOSTAZIONI = Path.home() / ".mariaimuf24.toml"
 CODICE_FISCALE = re.compile(r"[A-Z]{6}[A-Z0-9]{9}[A-Z]|\d{11}")
 TIPI = {".toml": "caso", ".json": "calcolo", ".pdf": "F24", ".amn": "vecchio sito"}
 NOSTRO_AMN = re.compile(r"20\d\d IMU 20\d\d-\d\d-\d\d \d{6}( \(\d+\))?\.amn")   # quelli creati da conserva_amn
+NOSTRO_MODULO = re.compile(r"20\d\d F24 (ordinario|semplificato|elide) .*\.toml")   # creati da conserva_modulo
 DA_CONTROLLARE = "# DA CONTROLLARE: "
 
 
@@ -124,13 +127,13 @@ class Cliente:
         for p in self.cartella.iterdir():
             if p.suffix.lower() in TIPI and p.is_file():
                 anno = re.match(r"(20\d\d)\b", p.name)
-                tipo = "amn" if NOSTRO_AMN.fullmatch(p.name) else TIPI[p.suffix.lower()]
+                tipo = "amn" if NOSTRO_AMN.fullmatch(p.name) else "modulo" if NOSTRO_MODULO.fullmatch(p.name) else TIPI[p.suffix.lower()]
                 trovati.append(Documento(p, int(anno[1]) if anno else 0, tipo))
         return sorted(trovati, key=_dal_piu_recente)
 
 
 def _dal_piu_recente(d: Documento):
-    return -d.anno, [*TIPI.values(), "amn"].index(d.tipo), len(d.percorso.stem) if d.tipo == "caso" else 0, \
+    return -d.anno, [*TIPI.values(), "amn", "modulo"].index(d.tipo), len(d.percorso.stem) if d.tipo == "caso" else 0, \
         -d.percorso.stat().st_mtime, d.percorso.name
 
 
@@ -332,14 +335,54 @@ def conserva_amn(cartella: Path, r: Risultato) -> tuple[Path, list[str]]:
     return percorso, note
 
 
-def conserva_f24(cartella: Path, r: Risultato, rata: str, come: Pagamento = Pagamento()) -> tuple[Path, int]:
+def conserva_f24(cartella: Path, r: Risultato, rata: str, come: Pagamento = Pagamento(),
+                 modello: str = "semplificato", scadenza: date | None = None) -> tuple[Path, int]:
     """Stampa l'F24 nella cartella del cliente, insieme al calcolo da cui viene. Restituisce file e numero di fogli."""
     in_ritardo = any(v.ritardo.giorni for v in voci(r, rata, come))
     percorso = _libero(cartella, f"{r.caso.anno} F24 {rata} {'ravvedimento ' if in_ritardo else ''}{_adesso()}", ".pdf")
-    fogli = scrivi_f24(r, rata, percorso, come)
+    fogli = scrivi_f24(r, rata, percorso, come, modello, scadenza)
     if in_ritardo:
         scrivi_nuovo(_libero(cartella, percorso.stem, ".txt"), prospetto(r, rata, come) + "\n")
     conserva_calcolo(cartella, r)
+    return percorso, fogli
+
+
+def contribuente_di(cliente: Cliente) -> dict:
+    """I dati anagrafici più recenti di un cliente, dai suoi file. Il coobbligato no: cambia da un F24 all'altro."""
+    insieme: dict = {}
+    for d in sorted(cliente.documenti(), key=lambda d: (-d.anno, d.tipo != "modulo")):
+        if d.tipo not in ("modulo", "caso", "vecchio sito"):
+            continue
+        try:
+            dati = leggi_modulo(d.percorso) if d.tipo == "modulo" else leggi_dati(d.percorso)[0]
+        except (OSError, ValueError):
+            continue
+        for k, v in (dati.get("contribuente") or {}).items():
+            if v and k not in ("coobbligato", "codice_coobbligato", "anno_a_cavallo"):
+                insieme.setdefault(k, v)
+        if insieme.get("codice_fiscale") and insieme.get("indirizzo_domicilio"):
+            break
+    if not insieme.get("codice_fiscale") and cliente.codice_fiscale:
+        insieme["codice_fiscale"] = cliente.codice_fiscale
+    return insieme
+
+
+def con_contribuente(dati: dict, cliente: Cliente) -> dict:
+    """I dati di un F24 completati con quelli del cliente. Quello che c'è già non cambia."""
+    scritti = {k: v for k, v in (dati.get("contribuente") or {}).items() if v not in (None, "")}
+    suo = contribuente_di(cliente)
+    cf = [re.sub(r"\s", "", str(x.get("codice_fiscale") or "")).upper() for x in (scritti, suo)]
+    if all(cf) and cf[0] != cf[1]:
+        raise ErroreCaso("Il codice fiscale dell'F24 non è quello del cliente scelto.")
+    return dati | {"contribuente": suo | scritti}
+
+
+def conserva_modulo(cartella: Path, dati: dict) -> tuple[Path, int]:
+    """Stampa un F24 compilato nella cartella del cliente, con accanto i dati per riaprirlo. Restituisce PDF e numero di F24."""
+    c = compila(dati)
+    percorso = _libero(cartella, f"{datetime.now().year} F24 {c.modello.nome} {_adesso()}", ".pdf")
+    fogli = scrivi_modello(c, percorso)
+    scrivi_nuovo(_libero(cartella, percorso.stem, ".toml"), modulo_in_toml(dati))
     return percorso, fogli
 
 

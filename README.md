@@ -5,7 +5,7 @@
 Programma libero e gratuito per calcolare l'**IMU** e le righe del modello **F24** (acconto e saldo),
 per Windows e Linux. Pensato per CAF, studi e cittadini. Dedicato a Maria Linciano.
 
-> Versione 0.4.0, in collaudo. Controllare dati, aliquote e scadenze prima di pagare.
+> Versione 0.5.0, in collaudo. Controllare dati, aliquote e scadenze prima di pagare.
 
 ## Cosa fa
 
@@ -20,13 +20,15 @@ per Windows e Linux. Pensato per CAF, studi e cittadini. Dedicato a Maria Lincia
   stato versato e degli eredi, che pagano solo gli interessi.
 - **Stampa l'F24 semplificato in PDF** sul modello ufficiale, con le due copie, pronto da firmare e pagare
   in banca, posta o tabaccheria.
+- **Compila qualsiasi F24 ordinario, semplificato o ELIDE** sui modelli ufficiali: tributi erariali, INPS, regioni, tributi locali,
+  INAIL, atti privati, affitti. Si riempie il modello a video, con i totali automatici, oppure lo prepara un'IA.
 - **Non inventa le aliquote**: se manca la delibera il calcolo si ferma e lo dice.
 - Legge i vecchi file `.amn` del sito amministrazionicomunali.it, senza modificarli.
 - Salva i calcoli nuovi anche in `.amn`: si riaprono qui e sul sito, con «Carica File».
 - Contiene le aliquote 2025 e 2026 di 25 comuni, quasi tutti del Salento, ognuna con la sua delibera.
 - **Archivio dei clienti**: una cartella per cliente, ricerca per nome o codice fiscale, passaggio
   all'anno nuovo, ogni calcolo e ogni F24 conservati.
-- **Finestra** con quattro schede: Clienti, Calcolo, Aliquote, F24.
+- **Finestra** con cinque schede: Clienti, Calcolo, Aliquote, F24, Altri F24.
 - Può essere usato direttamente da un'IA, con risultati anonimi in modo predefinito.
 - Non si collega a internet e non raccoglie dati.
 
@@ -66,6 +68,8 @@ oppure un menu nel terminale se la finestra non è installata.
 3. **Aliquote**: aggiungere una volta l'aliquota di un comune, con la delibera. Vale per tutti i clienti.
 4. **F24**: scegliere acconto, saldo o tutto insieme e il giorno del pagamento, poi creare il PDF. Dopo la scadenza il
    ravvedimento si aggiunge da solo. Se una parte è già pagata, scriverla nella colonna «Già versato».
+5. **Altri F24**: scegliere ordinario, semplificato o ELIDE e riempire il modello come sulla carta. A destra compaiono la
+   spiegazione della casella, il totale e che cosa controllare. Il PDF va nella cartella del cliente, con un file per riaprirlo.
 
 Dal terminale:
 
@@ -74,6 +78,10 @@ mariaimuf24 calcola esempi/casa_e_terreno.toml
 mariaimuf24 calcola caso.toml --salva calcolo.json      # conserva il calcolo completo
 mariaimuf24 f24 caso.toml --rata acconto                # crea il PDF accanto al caso (o saldo, o unica)
 mariaimuf24 f24 caso.toml --rata acconto --pagamento 10/07/2027     # in ritardo, con il ravvedimento
+mariaimuf24 f24 caso.toml --rata saldo --modello ordinario          # l'IMU sul modello ordinario
+mariaimuf24 modello-f24 elide -o affitto.toml           # file da riempire: ordinario, semplificato o elide
+mariaimuf24 compila-f24 affitto.toml --controlla        # solo controlli e totali
+mariaimuf24 compila-f24 affitto.toml                    # crea il PDF
 mariaimuf24 ravvedimento 250,00 16/06/2026 --pagamento 28/12/2026   # su un importo qualsiasi
 mariaimuf24 calcola caso.toml --json --anonimo          # senza nome né descrizioni
 mariaimuf24 importa vecchio.amn -o caso.toml --anno 2027
@@ -108,6 +116,22 @@ Servono almeno codice fiscale e cognome in `[contribuente]`. Con più di 10 righ
 ognuno un F24 da pagare. Se firma un erede, un tutore o un curatore si aggiungono `coobbligato` (il suo codice
 fiscale) e `codice_coobbligato` (07, 02 o 03). Restano vuoti, da scrivere a mano se servono: firma, IBAN e
 identificativo operazione. La rateazione resta vuota, come indicano le avvertenze ufficiali per l'IMU.
+
+## Altri F24
+
+Il programma controlla codici fiscali, formato dei codici, periodi e rateazioni, fa i totali di ogni sezione e il saldo. Non conosce tutti
+i codici tributo: quello giusto si prende dalla comunicazione ricevuta o dalle
+tabelle dell'Agenzia delle Entrate.
+Contiene i codici per gli affitti (ELIDE, 1500-1510 e A135-A138), per gli atti privati (Erario, 1550-1554) e per l'IMU.
+
+- Ordinario ed ELIDE: tre pagine, due per la banca e una per chi paga. Va scritto anche il domicilio fiscale.
+- ELIDE, affitti: serve il codice del contratto, 17 caratteri. Se manca si scrive `ufficio/anno/serie/numero`, per esempio
+  `TMD/2013/3/10725`, e il programma lo compone. L'altra parte del contratto si indica come coobbligato, codice 63.
+- Con crediti in compensazione, o se chi paga ha partita IVA, il modello di carta non vale: serve un canale telematico. Il
+  programma lo ricorda e non invia niente.
+- **Scadenza**: se la si indica, viene scritta in piccolo in alto, come promemoria. Per l'IMU la mette il programma, con
+  `--scadenza` o la casella «Scrivi la scadenza in alto».
+- Con troppe righe si creano più F24, ma mai se ci sono crediti: come dividerli va deciso a mano.
 
 ## Ravvedimento
 
@@ -144,9 +168,12 @@ pip install -e ".[mcp,pdf]"
 claude mcp add mariaimuf24 -- mariaimuf24-mcp
 ```
 
-Strumenti: `calcola_imu`, `stampa_f24`, `importa_amn`, `salva_amn`, `cerca_cliente` e `prepara_anno`. Il calcolo avviene sul
+Strumenti: `calcola_imu`, `stampa_f24`, `guida_f24`, `compila_f24`, `importa_amn`, `salva_amn`, `cerca_cliente` e `prepara_anno`. Il calcolo avviene sul
 computer. All'IA arrivano comune, categorie, quote e importi, non i dati del contribuente né le descrizioni, salvo
 richiesta con `anonimo=False`. Fanno eccezione gli ultimi due: mostrano il nome del cliente cercato e i suoi file.
+
+Per un F24 qualsiasi l'IA legge `guida_f24`, poi chiama `compila_f24` con i campi del modello. Con `cliente` i dati anagrafici si prendono
+dall'archivio senza passare dall'IA. Accanto al PDF resta un file `.toml` che si riapre in «Altri F24» e si corregge a mano.
 
 ## Regole di calcolo
 

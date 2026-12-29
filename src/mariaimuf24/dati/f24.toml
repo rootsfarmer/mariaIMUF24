@@ -1,0 +1,67 @@
+# Codici per compilare i modelli F24. Ogni tabella ha la sua fonte.
+
+[secondo_codice_fiscale]
+fonte = "Agenzia delle Entrate, Tabella dei codici identificativi del secondo codice fiscale, aggiornata all'08/10/2025"
+# Il codice 80 (accollante) non c'è: vale solo per i modelli inviati con i servizi telematici dell'Agenzia.
+[secondo_codice_fiscale.codici]
+02 = "genitore, tutore o amministratore di sostegno"
+03 = "curatore fallimentare"
+07 = "erede"
+08 = "defunto"
+09 = "committente"
+40 = "stazione appaltante"
+50 = "obbligato solidale"
+51 = "intervento sostitutivo"
+61 = "soggetto aderente al consolidato"
+62 = "soggetto diverso dal fruitore del credito"
+63 = "controparte"
+64 = "gestore del deposito fiscale o del deposito del destinatario registrato"
+66 = "solidalmente responsabile, inversione contabile IVA logistica"
+70 = "impresa assicuratrice estera fiscalmente rappresentata"
+71 = "chi ha proposto l'atto introduttivo del giudizio"
+72 = "rappresentante fiscale"
+73 = "contribuente, società"
+74 = "soggetto risultante dall'operazione straordinaria"
+
+[elide_tipi]
+fonte = "Agenzia delle Entrate, Tabella dei tipi di versamento con elementi identificativi (F24 ELIDE)"
+[elide_tipi.codici]
+F = "identificativo registro (affitti e atti)"
+A = "autoveicolo"
+M = "motoveicolo"
+R = "rimorchio, regolarizzazione, altro"
+U = "identificativo UIBM (marchi e brevetti)"
+I = "INPS/INPDAP"
+G = "A.G.C.M."
+
+[elide_affitti]
+fonte = "Risoluzione Agenzia delle Entrate n. 14/E del 24/01/2014"
+prima_registrazione = ["1500", "1507", "1508"]        # elementi identificativi vuoti
+adempimenti_successivi = ["1501", "1502", "1503", "1504", "1509", "1510"]   # serve il codice del contratto
+da_avviso = ["A135", "A136", "A137", "A138"]          # servono codice ufficio e codice atto
+[elide_affitti.codici]
+1500 = "registro, prima registrazione"
+1501 = "registro, annualità successive"
+1502 = "registro, cessione del contratto"
+1503 = "registro, risoluzione del contratto"
+1504 = "registro, proroga del contratto"
+1505 = "imposta di bollo"
+1506 = "tributi speciali e compensi"
+1507 = "sanzioni da ravvedimento, prima registrazione tardiva"
+1508 = "interessi da ravvedimento, prima registrazione tardiva"
+1509 = "sanzioni da ravvedimento, annualità e adempimenti successivi"
+1510 = "interessi da ravvedimento, annualità e adempimenti successivi"
+A135 = "registro, da avviso di liquidazione"
+A136 = "bollo, da avviso di liquidazione"
+A137 = "sanzioni, da avviso di liquidazione"
+A138 = "interessi, da avviso di liquidazione"
+
+# Registrazione di preliminari, comodati e altri atti privati: F24 ordinario o semplificato, sezione Erario, solo a debito.
+[erario_atti_privati]
+fonte = "Risoluzione Agenzia delle Entrate n. 9/E del 20/02/2020. Anno di riferimento: quello di formazione dell'atto"
+[erario_atti_privati.codici]
+1550 = "atti privati, imposta di registro"
+1551 = "atti privati, sanzione sul registro, ravvedimento"
+1552 = "atti privati, imposta di bollo"
+1553 = "atti privati, sanzione sul bollo, ravvedimento"
+1554 = "atti privati, interessi"

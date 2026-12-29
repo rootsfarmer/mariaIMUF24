@@ -6,7 +6,7 @@ import pytest
 
 from mariaimuf24.cli import main
 
-ESEMPI = sorted((Path(__file__).parent.parent / "esempi").glob("*.toml"))
+ESEMPI = sorted((Path(__file__).parent.parent / "esempi").glob("[!f]*.toml"))
 
 
 @pytest.mark.parametrize("esempio", ESEMPI, ids=lambda p: p.name)

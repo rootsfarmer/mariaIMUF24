@@ -17,8 +17,10 @@ RADICE = Path(__file__).parent.parent
 CARTELLE_ESCLUSE = {".venv", ".git", "__pycache__", ".pytest_cache", "build", "dist"}
 ESTENSIONI_VIETATE = {".pdf", ".eml", ".msg", ".xml", ".p7m", ".docx", ".xlsx", ".amn"}
 
-# Unico PDF ammesso: il modello F24 vuoto dell'Agenzia delle Entrate, e solo se è proprio quel file.
-MODELLO_F24 = "54d19bde466846da94579ef7bf7609e20f70146401e9fc3df324861461146167"
+# Unici PDF ammessi: i modelli F24 vuoti dell'Agenzia delle Entrate, e solo se sono proprio quei file.
+MODELLI_F24 = {"54d19bde466846da94579ef7bf7609e20f70146401e9fc3df324861461146167",   # semplificato
+               "a5429ca42c7330fdd514a4143734342b1e29dbe66edb27185e3be36a6d51712a",   # ordinario
+               "9efbfe4422655ae8b09b9f5f7a5f008e5f4b88608925c36ba88ec9265b37c59d"}   # ELIDE
 
 CODICE_FISCALE = re.compile(r"\b[A-Z]{6}\d{2}[A-EHLMPR-T]\d{2}[A-Z]\d{3}[A-Z]\b")
 EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
@@ -37,7 +39,7 @@ def file_del_progetto():
 
 def test_nessun_documento_di_clienti():
     trovati = [str(p.relative_to(RADICE)) for p in file_del_progetto() if p.suffix.lower() in ESTENSIONI_VIETATE
-               and hashlib.sha256(p.read_bytes()).hexdigest() != MODELLO_F24]
+               and hashlib.sha256(p.read_bytes()).hexdigest() not in MODELLI_F24]
     assert not trovati, f"Documenti da non pubblicare: {trovati}"
 
 

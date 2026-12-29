@@ -93,7 +93,7 @@ class Caso:
 
 CAMPI = {f.name for f in fields(Immobile)}
 CONTRIBUENTE = {"codice_fiscale", "cognome", "nome", "sesso", "data_nascita", "comune_nascita", "provincia_nascita",
-                "coobbligato", "codice_coobbligato"}
+                "comune_domicilio", "provincia_domicilio", "indirizzo_domicilio", "coobbligato", "codice_coobbligato"}
 
 
 def leggi_caso(percorso) -> Caso:

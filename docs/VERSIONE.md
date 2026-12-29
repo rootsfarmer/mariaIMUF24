@@ -1,14 +1,18 @@
 Programma libero e gratuito per calcolare l'IMU e stampare l'F24, dedicato a Maria Linciano. In collaudo: controllare dati,
 aliquote e scadenze prima di pagare.
 
-**Novità della 0.4**
-- I calcoli nuovi si salvano anche in `.amn`: si riaprono qui e sul sito amministrazionicomunali.it, con «Carica File».
-- Aliquote 2025 e 2026 di 25 comuni, quasi tutti del Salento, ognuna con la sua delibera.
-- Un pulsante riempie le caselle con le aliquote dell'anno prima, da controllare sulla delibera nuova.
-- Un avviso ricorda le aliquote particolari del comune, che si scelgono sempre a mano.
-- Corretto un avviso: se il comune non pubblica le aliquote valgono quelle dell'anno prima, non quelle di base.
+**Novità della 0.5**
+- F24 **ordinario, semplificato ed ELIDE** per qualsiasi tributo, sui modelli ufficiali dell'Agenzia delle Entrate.
+- Scheda «Altri F24»: si riempie il modello a video, con totali automatici, spiegazione di ogni casella e controlli.
+- Codici per affitti (ELIDE), atti privati e IMU. Per gli altri tributi il codice va preso dalla comunicazione ricevuta o dalle tabelle dell'Agenzia.
+- Un'IA può preparare gli stessi F24: il risultato si riapre nella finestra e si corregge a mano.
+- A scelta, la scadenza scritta in piccolo in alto sull'F24.
+- L'F24 dell'IMU si stampa anche sul modello ordinario.
+
+Il programma non paga e non invia niente. Con crediti in compensazione o partita IVA il modello di carta non basta: serve un canale telematico.
 
 **Già presenti**
+- Salvataggio dei calcoli in `.amn`, da riaprire anche su amministrazionicomunali.it. Aliquote 2025 e 2026 di 25 comuni.
 - Archivio dei clienti e finestra con le schede Clienti, Calcolo, Aliquote, F24. Importazione dei vecchi file `.amn`.
 - Ravvedimento, versamenti già eseguiti, eredi.
 - Condizioni di legge da confermare per comodato, inagibilità e pensionati residenti all'estero.

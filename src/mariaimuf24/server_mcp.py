@@ -13,13 +13,15 @@ from mcp.server.mcpserver import MCPServer  # libreria mcp, versione 2
 
 from .amn import caso_da_amn, leggi_amn
 from .amn_scrivi import in_amn
-from .archivio import (aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto, cerca_clienti, conserva_amn, conserva_calcolo,
-                       conserva_f24, e_in_archivio)
+from .archivio import (aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto, cerca_clienti, con_contribuente,
+                       conserva_amn, conserva_calcolo, conserva_f24, conserva_modulo, e_in_archivio)
 from .calcolo import calcola
 from .campi import data
 from .caso import in_toml, leggi_caso, scrivi_nuovo
-from .errori import descrizione
-from .f24 import note_di_stampa, righe_della_rata, scrivi_f24
+from .compila import codici, compila, leggi_modulo, modello_vuoto, modulo_in_toml, riassunto, scrivi_modello
+from .errori import ErroreCaso, descrizione
+from .f24 import note_di_stampa, righe_della_rata, scadenza_di, scrivi_f24
+from .norme import norme
 from .ravvedimento import Pagamento
 from .resoconto import in_json, in_testo, prospetto
 
@@ -56,15 +58,18 @@ def calcola_imu(percorso: str, anonimo: bool = True, formato: str = "json", aliq
 @server.tool()
 def stampa_f24(percorso: str, rata: str, uscita: str | None = None, aliquote: str | None = None,
                pagamento: str | None = None, erede: bool = False, schema_di_atto: bool = False,
-               immobili_variati: bool = False, solo_prospetto: bool = False) -> str:
-    """Crea il PDF del modello F24 semplificato, pronto da firmare e pagare in banca, posta o tabaccheria.
+               immobili_variati: bool = False, solo_prospetto: bool = False, modello: str = "semplificato",
+               scadenza: bool = False) -> str:
+    """Crea il PDF dell'F24 per l'IMU di un caso, con gli importi calcolati dal programma, pronto da firmare e pagare in banca, posta o tabaccheria.
 
     percorso: file del caso (.toml).
     uscita: nuovo file .pdf, mai sovrascritto. Si può omettere se il caso è nell'archivio dei clienti: va nella sua cartella.
     rata: "acconto", "saldo" oppure "unica" (acconto e saldo insieme).
     pagamento: giorno in cui si paga, gg/mm/aaaa, altrimenti oggi. Dopo la scadenza si aggiunge il ravvedimento.
     erede: paga un erede per chi è deceduto, solo interessi. schema_di_atto: il Comune ha già mandato lo schema di atto.
-    solo_prospetto: True per vedere imposta, sanzione e interessi senza creare il PDF.
+    solo_prospetto: True per vedere imposta, sanzione e interessi senza creare il PDF. modello: "semplificato" o "ordinario".
+    scadenza: True per scrivere in piccolo in alto entro quando pagare.
+    Per tributi diversi dall'IMU, o con importi già noti, usare compila_f24.
     Gli importi già pagati stanno nel caso, in [[versamenti]] con rata, comune, tributo, importo.
     Il PDF contiene i dati del contribuente. La risposta è anonima: righe, totale e note da riferire all'utente.
     """
@@ -74,16 +79,91 @@ def stampa_f24(percorso: str, rata: str, uscita: str | None = None, aliquote: st
         righe, note = righe_della_rata(r, rata, come), [f"- {n}" for n in note_di_stampa(r, rata, come)]
         if solo_prospetto:
             return "\n".join([prospetto(r, rata, come), "Da controllare:"] + note)
+        entro = scadenza_di(r, rata, come) if scadenza else None
         if uscita:
-            fogli = scrivi_f24(r, rata, uscita, come)
+            fogli = scrivi_f24(r, rata, uscita, come, modello, entro)
         elif e_in_archivio(percorso, archivio_scelto()):
-            fogli = conserva_f24(Path(percorso).parent, r, rata, come)[1]
+            fogli = conserva_f24(Path(percorso).parent, r, rata, come, modello, entro)[1]
         else:
             return "Errore: indicare `uscita`, il nuovo file PDF: il caso non è nell'archivio dei clienti."
     except (OSError, ValueError) as errore:
         return f"Errore: {descrizione(errore, True)}"
     return "\n".join([f"F24 creato, fogli: {fogli}. Totale {sum(x['importo'] for x in righe)} euro.",
                       prospetto(r, rata, come), "Da controllare:"] + note)
+
+
+@server.tool()
+def guida_f24(modello: str) -> str:
+    """Campi, formato e codici per compilare un F24. Da chiamare prima di compila_f24.
+
+    modello: "semplificato" (erario, regioni, IMU e tributi locali: il più usato dai privati), "ordinario" (tutto, anche INPS,
+    INAIL e altri enti) oppure "elide" (affitti e altri versamenti con elementi identificativi).
+    """
+    try:
+        testo = modello_vuoto(modello)
+    except ValueError as errore:
+        return f"Errore: {descrizione(errore, True)}"
+    ruoli, tipi, affitti = (codici()[k]["codici"] for k in ("secondo_codice_fiscale", "elide_tipi", "elide_affitti"))
+
+    def elenco(titolo, voci):
+        return [f"\n{titolo}"] + [f"- {k}: {v}" for k, v in voci.items()]
+    righe = [testo, "Gli stessi campi si passano a compila_f24 in `dati`: ogni sezione [[nome]] è un elenco di righe, i campi facoltativi "
+             "si omettono. Importi: numero con due decimali o testo italiano, es. \"1234,56\". Codici con zeri iniziali: sempre testo.",
+             "Codici tributo, sede, causale e atto vengono dall'utente o dalla fonte ufficiale: non inventarli."]
+    righe += elenco("codice_coobbligato", ruoli)
+    if modello.strip().lower() == "elide":
+        righe += elenco("tipo", tipi) + elenco("codice, affitti (tipo F). Per altri versamenti il codice va cercato nella fonte ufficiale", affitti)
+        righe.append("\nAffitti: 1501-1504, 1509 e 1510 vogliono in `elementi` il codice del contratto di 17 caratteri; se manca, "
+                     "ufficio/anno/serie/numero/sottonumero, es. TMD/2013/3/10725, e il programma lo compone. Prima registrazione: elementi vuoti, anno di stipula. "
+                     "Adempimenti successivi: anno in cui scade l'adempimento. Coobbligato: l'altra parte, codice 63.")
+    else:
+        righe += elenco("tributo, atti privati (sezione Erario, anno di formazione dell'atto)", codici()["erario_atti_privati"]["codici"])
+        righe += elenco("tributo, IMU", norme()["tributi"])
+    return "\n".join(righe)
+
+
+@server.tool()
+def compila_f24(dati: dict | None = None, percorso: str | None = None, cliente: str | None = None, uscita: str | None = None,
+                solo_controllo: bool = False) -> str:
+    """Compila un F24 ordinario, semplificato o ELIDE con importi già noti: controlla, fa i totali e crea il PDF da firmare.
+
+    Prima leggere guida_f24. Per l'IMU da calcolare usare stampa_f24.
+    dati: il modello compilato, es. {"modello": "elide", "contribuente": {...}, "versamenti": [{...}]}. In alternativa
+    percorso: file .toml con gli stessi campi.
+    cliente: nome completo o codice fiscale di un cliente in archivio: i suoi dati anagrafici si prendono da lì, senza mostrarli,
+    e il PDF va nella sua cartella. In `contribuente` resta solo quello che manca, per esempio l'altra parte.
+    uscita: nuovo file .pdf, mai sovrascritto; serve se non c'è `cliente`. Accanto si salva un .toml da riaprire nel programma.
+    solo_controllo: True per vedere totali e note senza creare file. Conviene farlo prima e mostrare il risultato all'utente.
+    La risposta è anonima: totali e note, da riferire all'utente. Il programma non paga e non invia niente.
+    """
+    try:
+        if (dati is None) == (percorso is None):
+            return "Errore: indicare `dati` oppure `percorso`, uno solo dei due."
+        dati = leggi_modulo(percorso) if dati is None else dati
+        scelto = None
+        if cliente:
+            trovati = cerca_clienti(apri_archivio(), cliente)
+            if len(trovati) != 1:
+                return f"Errore: clienti trovati {len(trovati)}, ne serve uno solo."
+            scelto = trovati[0]
+            dati = con_contribuente(dati, scelto)
+        c = compila(dati)
+        if solo_controllo:
+            esito = "Controllo riuscito, nessun file creato."
+        elif uscita:
+            if Path(uscita).suffix.lower() != ".pdf":
+                raise ErroreCaso("`uscita` deve essere un file .pdf.")
+            esito = f"PDF creato, F24: {scrivi_modello(c, uscita)}."
+            accanto = Path(uscita).with_suffix(".toml")
+            if not accanto.exists():
+                scrivi_nuovo(accanto, modulo_in_toml(dati))
+        elif scelto:
+            esito = f"PDF creato nella cartella del cliente, F24: {conserva_modulo(scelto.cartella, dati)[1]}."
+        else:
+            return "Errore: indicare `uscita`, il nuovo file PDF, oppure `cliente`."
+    except (OSError, ValueError, AttributeError) as errore:
+        return f"Errore: {descrizione(errore, True)}"
+    return "\n".join([esito, riassunto(c), "Da controllare:"] + [f"- {n}" for n in c.note])
 
 
 @server.tool()

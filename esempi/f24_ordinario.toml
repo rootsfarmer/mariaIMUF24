@@ -1,0 +1,24 @@
+# F24 ordinario con dati inventati: registrazione di un atto privato e IMU sullo stesso modello.
+# Prova:  mariaimuf24 compila-f24 esempi/f24_ordinario.toml --controlla
+
+modello = "ordinario"
+
+[contribuente]
+codice_fiscale = "12345678903"          # numero inventato
+cognome = "Società di esempio"
+comune_domicilio = "Monteroni di Lecce"
+provincia_domicilio = "LE"
+indirizzo_domicilio = "Via Inventata 1"
+
+[[erario]]
+tributo = "1550"                        # atti privati, imposta di registro
+anno = 2026
+debito = 200.00
+
+[[locali]]
+ente = "F604"
+tributo = "3918"
+saldo = true
+immobili = 2
+anno = 2026
+debito = 445.00

@@ -1,4 +1,4 @@
-"""Finestra di mariaIMUF24 (PySide6): Clienti, Calcolo, Aliquote, F24.
+"""Finestra di mariaIMUF24 (PySide6): Clienti, Calcolo, Aliquote, F24, Altri F24 (in `finestra_moduli.py`).
 
 Mostra i risultati del motore e non contiene regole di calcolo. Tutto resta sul computer: non usa la rete.
 """
@@ -25,48 +25,13 @@ from .calcolo import Risultato, calcola
 from .campi import a_testo, coppie_da_testo, coppie_in_testo, da_testo, primo_errore
 from .caso import SCHEMA, caso_da_dati
 from .errori import ErroreCaso
-from .f24 import note_di_stampa, righe_della_rata
+from .f24 import modulo_imu, note_di_stampa, righe_della_rata, scadenza_di
+from .finestra_moduli import PaginaModuli
 from .norme import CARTELLA, CODICE_COMUNE, norme, tabella_comune
+from .pezzi import ARANCIO, BLU, CREMA, GHIACCIO, STILE, etichetta, pulsante, riga  # noqa: F401
 from .ravvedimento import RATE, Pagamento, voci
 from .resoconto import AVVERTENZA, euro
 
-BLU, NOTTE, ARANCIO, GIALLO, CREMA, GHIACCIO = "#1C3768", "#13284E", "#E8811A", "#F5B731", "#FFF4DC", "#EDF1F7"
-TESTO, TENUE, LINEA, ROSSO = "#1D2433", "#525D73", "#CBD3E1", "#A32020"
-SPUNTA = (CARTELLA / "spunta.png").as_posix()
-STILE = f"""
-* {{ font-size: 14px; color: {TESTO}; }}
-QMainWindow, QDialog, #pagina, QScrollArea, #modulo {{ background: #F8F9FD; }}
-#testata {{ background: {BLU}; }}
-#testata QPushButton {{ background: transparent; color: white; border: 2px solid transparent; border-radius: 8px;
-    padding: 9px 18px; font-size: 16px; font-weight: 600; }}
-#testata QPushButton:hover, #testata QPushButton:focus {{ border-color: {GIALLO}; }}
-#testata QPushButton:checked {{ background: {GIALLO}; color: {NOTTE}; }}
-#titolo {{ font-size: 20px; font-weight: 700; color: {BLU}; }}
-#sezione {{ font-size: 15px; font-weight: 700; color: {BLU}; }}
-#tenue {{ color: {TENUE}; }} #errore {{ color: {ROSSO}; font-weight: 600; }}
-#crema {{ background: {CREMA}; border-radius: 12px; }} #crema QScrollArea, #crema QLabel {{ background: {CREMA}; }}
-#totale {{ font-size: 32px; font-weight: 800; color: {BLU}; }}
-#note {{ background: {GHIACCIO}; border-radius: 8px; }} #note QScrollArea, #note QLabel {{ background: {GHIACCIO}; }}
-QPushButton {{ background: white; border: 1px solid {LINEA}; border-radius: 7px; padding: 7px 14px; }}
-QPushButton:hover, QPushButton:focus {{ border-color: {BLU}; }}
-QPushButton:disabled {{ color: #8A93A5; background: {GHIACCIO}; }}
-QPushButton#principale {{ background: {ARANCIO}; border-color: {ARANCIO}; color: {NOTTE}; font-weight: 700; font-size: 16px;
-    padding: 10px 22px; }}
-QPushButton#principale:hover, QPushButton#principale:focus {{ border: 2px solid {NOTTE}; padding: 9px 21px; }}
-QPushButton#principale:disabled {{ background: {LINEA}; border-color: {LINEA}; color: {TENUE}; }}
-QLineEdit {{ background: white; border: 1px solid {LINEA}; border-radius: 6px; padding: 6px; min-height: 18px; }}
-QLineEdit:focus {{ border: 2px solid {BLU}; padding: 5px; }}
-QComboBox, QSpinBox {{ min-height: 30px; }} QComboBox QLineEdit, QSpinBox QLineEdit {{ border: 0; padding: 0; }}
-QListWidget, QTableWidget {{ background: white; border: 1px solid {LINEA}; border-radius: 8px; outline: 0; gridline-color: {GHIACCIO}; }}
-QListWidget::item {{ padding: 9px 8px; border-bottom: 1px solid {GHIACCIO}; }}
-QListWidget::item:selected {{ background: {GHIACCIO}; color: {TESTO}; border-left: 4px solid {ARANCIO}; }}
-QTableWidget::item {{ padding: 5px; }} QTableWidget::item:selected {{ background: {GHIACCIO}; color: {TESTO}; }}
-QHeaderView::section {{ background: {GHIACCIO}; color: {TENUE}; border: 0; padding: 7px; }}
-QStatusBar QLabel {{ color: {TENUE}; padding-right: 12px; }}
-QCheckBox::indicator {{ width: 14px; height: 14px; border: 1px solid {TENUE}; border-radius: 3px; background: white; }}
-QCheckBox::indicator:checked {{ background: {BLU}; image: url("{SPUNTA}"); }}
-QCheckBox::indicator:focus {{ border: 2px solid {BLU}; }}
-"""
 USI = {"altro": "Altro: seconda casa, affittato, sfitto", "abitazione_principale": "Abitazione principale",
        "pertinenza": "Pertinenza dell'abitazione principale", "comodato": "Comodato a genitori o figli (50%)",
        "concordato": "Affittato a canone concordato (75%)",
@@ -81,33 +46,9 @@ CAMPI_CONTRIBUENTE = {"codice_fiscale": "Codice fiscale", "cognome": "Cognome o 
                       "provincia_nascita": "Provincia di nascita (sigla)"}
 CAMPI_EREDE = {"coobbligato": "Codice fiscale", "codice_coobbligato": "In qualità di"}
 NOMI_RATE = {"acconto": "Acconto", "saldo": "Saldo", "unica": "Acconto e saldo insieme"}
-SCHEDE = ("Clienti", "Calcolo", "Aliquote", "F24")
-CLIENTI, CALCOLO, ALIQUOTE, F24 = range(4)
+SCHEDE = ("Clienti", "Calcolo", "Aliquote", "F24", "Altri F24")
+CLIENTI, CALCOLO, ALIQUOTE, F24, MODULI = range(5)
 VERSATO = 4  # colonna della tabella F24
-
-
-def etichetta(testo="", nome="") -> QLabel:
-    e = QLabel(testo, objectName=nome)
-    e.setTextFormat(Qt.TextFormat.PlainText)
-    e.setWordWrap(True)
-    e.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    return e
-
-
-def pulsante(testo, azione, spiegazione="", principale=False) -> QPushButton:
-    b = QPushButton(testo, objectName="principale" if principale else "")
-    b.clicked.connect(lambda: azione())
-    b.setToolTip(spiegazione)
-    return b
-
-
-def riga(*parti, fine=True) -> QHBoxLayout:
-    r = QHBoxLayout()
-    for p in parti:
-        r.addWidget(p)
-    if fine:
-        r.addStretch()
-    return r
 
 
 def tabella(*colonne) -> QTableWidget:
@@ -163,6 +104,8 @@ class Finestra(QMainWindow):
         self.pagine = QStackedWidget()
         for costruisci in (self._pagina_clienti, self._pagina_calcolo, self._pagina_aliquote, self._pagina_f24):
             self.pagine.addWidget(costruisci())
+        self.altri = PaginaModuli(self)
+        self.pagine.addWidget(self.altri)
         righe.addWidget(self.pagine, 1)
         self.setCentralWidget(centro)
         self.statusBar().addPermanentWidget(QLabel(AVVERTENZA))
@@ -224,6 +167,8 @@ class Finestra(QMainWindow):
             self.mostra_f24()
         elif scheda == ALIQUOTE:
             self.aggiorna_comuni()
+        elif scheda == MODULI:
+            self.altri.aggiorna()
 
     # --- Clienti ----------------------------------------------------------------------------------
 
@@ -315,7 +260,7 @@ class Finestra(QMainWindow):
         self.avviso_clienti.setText(self.archivio_rifiutato if not self.archivio else "" if not cliente or self.righe_documenti else "Nessun calcolo: preparare un caso nuovo.")
         self.documenti.setRowCount(len(self.righe_documenti))
         nomi = {"caso": "Caso da calcolare", "calcolo": "Calcolo conservato", "F24": "F24 stampato", "vecchio sito": "Calcolo del vecchio sito",
-                "amn": "Calcolo salvato in .amn"}
+                "amn": "Calcolo salvato in .amn", "modulo": "F24 da riaprire e cambiare"}
         for n, d in enumerate(self.righe_documenti):
             for k, testo in enumerate((str(d.anno or ""), nomi[d.tipo], d.percorso.name)):
                 self.documenti.setItem(n, k, QTableWidgetItem(testo))
@@ -490,6 +435,8 @@ class Finestra(QMainWindow):
             return
         if d.tipo in ("calcolo", "F24"):
             self._apri_fuori(d.percorso)
+        elif d.tipo == "modulo":
+            self.altri.apri(d.percorso)
         elif self.puo_lasciare_il_caso():
             try:
                 self.apri_caso(self.cliente, d.percorso)
@@ -577,7 +524,7 @@ class Finestra(QMainWindow):
         return percorso
 
     def closeEvent(self, evento):
-        if self.puo_lasciare_il_caso():
+        if self.altri.puo_lasciare() and self.puo_lasciare_il_caso():
             evento.accept()
         else:
             evento.ignore()
@@ -1101,9 +1048,14 @@ class Finestra(QMainWindow):
         self.schema_atto = QCheckBox("Il Comune ha già mandato lo schema di atto")
         self.variati = QCheckBox("Immobili variati")
         self.variati.setToolTip("Barra la casella dell'F24: serve se una variazione richiede la dichiarazione IMU.")
+        self.ordinario = QCheckBox("Sul modello ordinario")
+        self.ordinario.setToolTip("Di solito basta il semplificato: un foglio con due copie.")
+        self.con_scadenza = QCheckBox("Scrivi la scadenza in alto")
+        self.con_scadenza.setToolTip("In piccolo, come promemoria per chi paga.")
         for b in (self.erede, self.schema_atto, self.variati):
             b.toggled.connect(self.mostra_f24)
         sinistra.addLayout(riga(QLabel("Giorno del pagamento"), self.pagamento, self.variati))
+        sinistra.addLayout(riga(self.ordinario, self.con_scadenza))
         sinistra.addWidget(etichetta("Ravvedimento, se si paga in ritardo", "sezione"))
         sinistra.addLayout(riga(self.erede, self.schema_atto))
         self.righe_f24 = tabella("Comune", "Tributo", "Rata", "Dovuto", "Già versato", "Ritardo", "Sanzione", "Interessi", "Da pagare")
@@ -1129,9 +1081,10 @@ class Finestra(QMainWindow):
         c.setContentsMargins(20, 18, 20, 18)
         self.t_f24, self.v_f24 = etichetta(), etichetta("", "totale")
         self.b_crea = pulsante("Crea il PDF", self.stampa, "Salva il caso e mette il PDF nella cartella del cliente.", True)
+        self.b_ritocca = pulsante("Cambia a mano…", self.ritocca, "Apre questo F24 nella scheda «Altri F24», dove si può modificare ogni casella.")
         self.note_f24 = etichetta()
         self.note_f24.setAlignment(Qt.AlignmentFlag.AlignTop)
-        for w in (self.t_f24, self.v_f24, self.b_crea):
+        for w in (self.t_f24, self.v_f24, self.b_crea, self.b_ritocca):
             c.addWidget(w)
         zona = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
         zona.setWidget(self.note_f24)
@@ -1173,6 +1126,7 @@ class Finestra(QMainWindow):
                 come = self.come_si_paga()
                 self.voci_f24 = voci(r, self.rata, come)
                 righe = righe_della_rata(r, self.rata, come)
+                self.con_scadenza.setText(f"Scrivi la scadenza in alto, {scadenza_di(r, self.rata, come):%d/%m/%Y}")
                 testo = "Da controllare\n" + "\n".join(f"• {n}" for n in note_di_stampa(r, self.rata, come))
             except ErroreCaso as errore:
                 testo = str(errore)
@@ -1196,16 +1150,29 @@ class Finestra(QMainWindow):
         self.t_f24.setText(f"{NOMI_RATE[self.rata]} {self.dati['anno'] if self.dati else ''}")
         self.v_f24.setText(f"€ {euro(sum(x['importo'] for x in righe))}" if righe else "—")
         self.note_f24.setText(testo)
-        self.b_crea.setEnabled(bool(righe))
+        for b in (self.b_crea, self.b_ritocca):
+            b.setEnabled(bool(righe))
         self.pdf = [d.percorso for d in self.del_caso.documenti() if d.tipo == "F24"] if self.del_caso else []
         self.stampati.clear()
         self.stampati.addItems([p.stem for p in self.pdf])
+
+    def _modello(self) -> str:
+        return "ordinario" if self.ordinario.isChecked() else "semplificato"
+
+    def _entro(self) -> date | None:
+        return scadenza_di(self.risultato, self.rata, self.come_si_paga()) if self.con_scadenza.isChecked() else None
+
+    def ritocca(self):
+        try:
+            self.altri.mostra(modulo_imu(self.risultato, self.rata, self.come_si_paga(), self._modello(), self._entro()))
+        except ErroreCaso as errore:
+            self.errore(str(errore))
 
     def stampa(self) -> Path | None:
         if self.modificato and not self.salva():
             return None
         try:
-            percorso, fogli = conserva_f24(self.del_caso.cartella, self.risultato, self.rata, self.come_si_paga())
+            percorso, fogli = conserva_f24(self.del_caso.cartella, self.risultato, self.rata, self.come_si_paga(), self._modello(), self._entro())
         except (OSError, ValueError) as errore:
             self.errore(f"F24 non creato. {errore}")
             return None

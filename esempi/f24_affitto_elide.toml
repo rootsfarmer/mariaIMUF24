@@ -1,0 +1,27 @@
+# F24 ELIDE con dati inventati: seconda annualità di un affitto, pagata in ritardo.
+# Prova:  mariaimuf24 compila-f24 esempi/f24_affitto_elide.toml --controlla
+
+modello = "elide"
+
+[contribuente]
+codice_fiscale = "12345678903"          # numero inventato
+cognome = "Società di esempio"
+comune_domicilio = "Monteroni di Lecce"
+provincia_domicilio = "LE"
+indirizzo_domicilio = "Via Inventata 1"
+coobbligato = "00000000000"             # l'altra parte del contratto
+codice_coobbligato = "63"
+
+[[versamenti]]
+tipo = "F"
+elementi = "TMD/2013/3/10725"           # ufficio/anno/serie/numero, esempio della Risoluzione 14/E del 2014
+codice = "1501"
+anno = 2026
+debito = 67.00
+
+[[versamenti]]
+tipo = "F"
+elementi = "TMD/2013/3/10725"
+codice = "1509"
+anno = 2026
+debito = 1.01

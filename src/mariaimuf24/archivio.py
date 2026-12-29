@@ -33,6 +33,7 @@ from .compila import compila, leggi_modulo, modulo_in_toml, scrivi_modello
 from .errori import ErroreCaso
 from .f24 import scrivi_f24
 from .norme import CODICE_COMUNE, norme, tabella_comune
+from .prospetto import scrivi_prospetto
 from .ravvedimento import Pagamento, voci
 from .resoconto import in_json, prospetto
 
@@ -41,21 +42,27 @@ CODICE_FISCALE = re.compile(r"[A-Z]{6}[A-Z0-9]{9}[A-Z]|\d{11}")
 TIPI = {".toml": "caso", ".json": "calcolo", ".pdf": "F24", ".amn": "vecchio sito"}
 NOSTRO_AMN = re.compile(r"20\d\d IMU 20\d\d-\d\d-\d\d \d{6}( \(\d+\))?\.amn")   # quelli creati da conserva_amn
 NOSTRO_MODULO = re.compile(r"20\d\d F24 (ordinario|semplificato|elide) .*\.toml")   # creati da conserva_modulo
+NOSTRO_PROSPETTO = re.compile(r"20\d\d prospetto .*\.pdf")   # creati da conserva_prospetto
 DA_CONTROLLARE = "# DA CONTROLLARE: "
 
 
 # --- Cartella scelta ------------------------------------------------------------------------------
 
-def _ricordata(voce: str) -> Path | None:
+def _voce(voce: str) -> str | None:
     try:
         with open(IMPOSTAZIONI, "rb") as f:
             scelto = tomllib.load(f).get(voce)
     except FileNotFoundError:
         return None
-    return Path(scelto) if isinstance(scelto, str) and scelto else None
+    return scelto if isinstance(scelto, str) else None
 
 
-def _ricorda(voce: str, cartella: Path) -> None:
+def _ricordata(voce: str) -> Path | None:
+    scelto = _voce(voce)
+    return Path(scelto) if scelto else None
+
+
+def _ricorda(voce: str, cartella: Path | str) -> None:
     try:
         with open(IMPOSTAZIONI, "rb") as f:
             dati = tomllib.load(f)
@@ -78,6 +85,15 @@ def vecchi_ricordati() -> Path | None:
 
 def ricorda_vecchi(cartella) -> None:
     _ricorda("vecchi", Path(cartella).resolve())
+
+
+def studio_ricordato() -> str | None:
+    """L'intestazione dello studio per i prospetti, scritta solo su questo computer. None se non è mai stata chiesta."""
+    return _voce("studio")
+
+
+def ricorda_studio(testo: str) -> None:
+    _ricorda("studio", "\n".join(x.strip() for x in testo.splitlines() if x.strip()))
 
 
 def _non_adatta(cartella: Path) -> str | None:
@@ -152,13 +168,14 @@ class Cliente:
         for p in self.cartella.iterdir():
             if p.suffix.lower() in TIPI and p.is_file():
                 anno = re.match(r"(20\d\d)\b", p.name)
-                tipo = "amn" if NOSTRO_AMN.fullmatch(p.name) else "modulo" if NOSTRO_MODULO.fullmatch(p.name) else TIPI[p.suffix.lower()]
+                tipo = "amn" if NOSTRO_AMN.fullmatch(p.name) else "modulo" if NOSTRO_MODULO.fullmatch(p.name) \
+                    else "prospetto" if NOSTRO_PROSPETTO.fullmatch(p.name) else TIPI[p.suffix.lower()]
                 trovati.append(Documento(p, int(anno[1]) if anno else 0, tipo))
         return sorted(trovati, key=_dal_piu_recente)
 
 
 def _dal_piu_recente(d: Documento):
-    return -d.anno, [*TIPI.values(), "amn", "modulo"].index(d.tipo), len(d.percorso.stem) if d.tipo == "caso" else 0, \
+    return -d.anno, [*TIPI.values(), "amn", "modulo", "prospetto"].index(d.tipo), len(d.percorso.stem) if d.tipo == "caso" else 0, \
         -d.percorso.stat().st_mtime, d.percorso.name
 
 
@@ -389,6 +406,14 @@ def conserva_f24(cartella: Path, r: Risultato, rata: str, come: Pagamento = Paga
         scrivi_nuovo(_libero(cartella, percorso.stem, ".txt"), prospetto(r, rata, come) + "\n")
     conserva_calcolo(cartella, r)
     return percorso, fogli
+
+
+def conserva_prospetto(cartella: Path, r: Risultato, rata: str | None = None, come: Pagamento = Pagamento()) -> Path:
+    """Mette nella cartella del cliente il prospetto da dargli, insieme al calcolo da cui viene."""
+    percorso = _libero(cartella, f"{r.caso.anno} prospetto {_adesso()}", ".pdf")
+    scrivi_prospetto(r, percorso, studio_ricordato() or "", rata, come)
+    conserva_calcolo(cartella, r)
+    return percorso
 
 
 def contribuente_di(cliente: Cliente) -> dict:

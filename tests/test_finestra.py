@@ -74,6 +74,7 @@ def f(tmp_path, monkeypatch):
     w.usa_archivio(tmp_path / "clienti")
     yield w
     w.modificato = w.altri.modificato = False
+    w._aliquote_lette = w._aliquote_scritte()
     w.close()
 
 
@@ -335,6 +336,7 @@ def test_aliquote_dell_anno_prima(f):
     f.chiedi = lambda *a, **k: 0
     f.carica_anno_prima()
     assert f.aliquote["altri_fabbricati"].text() == "10,6"
+    f.chiedi = lambda *a, **k: 1   # «Non salvare»: le caselle erano ancora da salvare
     f.anno_aliquote.setValue(2012)
     assert not f.b_anno_prima.isEnabled()
 
@@ -454,3 +456,17 @@ def test_rifai_tutti_cambia_cartella_o_annulla(f, tmp_path, monkeypatch):
     monkeypatch.setattr(m.SceltaBlocco, "exec", lambda d: next(risposte))
     f.rifai_tutti()
     assert len(chieste) == 2 and not f.elenco.count()
+
+
+def test_prospetto_per_il_cliente(f, monkeypatch):
+    caso_completo(f)
+    f.vai(f.modulo.F24)
+    monkeypatch.setattr(f, "chiedi_studio", lambda: None)
+    assert f.stampa_prospetto() is None and not f.aperti   # annullata la domanda, non si crea niente
+    monkeypatch.setattr(f, "chiedi_studio", lambda: "Studio di prova\n\nVia Inventata 1")
+    pdf = f.stampa_prospetto()
+    assert pdf.is_file() and f.aperti == [pdf]
+    monkeypatch.setattr(f, "chiedi_studio", lambda: pytest.fail("chiesta due volte"))
+    assert f.stampa_prospetto() != pdf
+    assert "Prospetto per il cliente" in [f.documenti.item(n, 1).text() for n in range(f.documenti.rowCount())]
+    assert f.stampati.count() == 0   # non è un F24

@@ -1,4 +1,4 @@
-"""Riga di comando: importa, calcola, salva-amn, f24, modello-f24, compila-f24, ravvedimento, clienti, verifica-archivio."""
+"""Riga di comando: importa, calcola, salva-amn, f24, prospetto, modello-f24, compila-f24, ravvedimento, clienti, verifica-archivio."""
 from __future__ import annotations
 
 import argparse
@@ -13,13 +13,15 @@ from . import DEDICA, NOME, __version__
 from .amn import caso_da_amn, confronta, leggi_amn
 from .amn_scrivi import in_amn
 from .archivio import (aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto, cerca_clienti, con_contribuente, conserva_amn,
-                       conserva_calcolo, conserva_f24, conserva_modulo, e_in_archivio, importa_archivio, scegli_archivio)
+                       conserva_calcolo, conserva_f24, conserva_modulo, conserva_prospetto, e_in_archivio, importa_archivio, ricorda_studio,
+                       scegli_archivio, studio_ricordato)
 from .calcolo import calcola
 from .campi import data, numero
 from .caso import in_toml, leggi_caso, scrivi_nuovo
 from .compila import compila, leggi_modulo, modello_vuoto, riassunto, scrivi_modello
 from .errori import ErroreCaso, descrizione
 from .blocco import rifai_per_anno, riassunto_blocco
+from .prospetto import scrivi_prospetto
 from .f24 import RATE, note_di_stampa, scadenza_di, scrivi_f24
 from .moduli import MODELLI
 from .ravvedimento import Pagamento, ravvedi
@@ -59,6 +61,13 @@ def _parser() -> argparse.ArgumentParser:
     f.add_argument("-o", "--uscita", help="nuovo file PDF, mai sovrascritto (altrimenti accanto al caso)")
     f.add_argument("--aliquote", metavar="CARTELLA", help="cartella con le proprie tabelle dei comuni")
 
+    g = s.add_parser("prospetto", help="crea il PDF da dare al cliente: immobili, imposta, quanto pagare ed entro quando")
+    g.add_argument("caso")
+    g.add_argument("--rata", choices=RATE, help="aggiunge il conto di questo versamento, se è in ritardo o già pagato in parte")
+    _come_si_paga(g)
+    g.add_argument("-o", "--uscita", help="nuovo file PDF, mai sovrascritto (altrimenti accanto al caso)")
+    g.add_argument("--aliquote", metavar="CARTELLA", help="cartella con le proprie tabelle dei comuni")
+
     m = s.add_parser("modello-f24", help="crea un file da riempire per un F24 qualsiasi, con la spiegazione dei campi")
     m.add_argument("modello", choices=MODELLI)
     m.add_argument("-o", "--uscita", help="nuovo file TOML, mai sovrascritto (altrimenti a video)")
@@ -80,6 +89,8 @@ def _parser() -> argparse.ArgumentParser:
     azioni = k.add_subparsers(dest="azione", required=True)
     x = azioni.add_parser("scegli", help="ricorda su questo computer la cartella dei clienti")
     x.add_argument("cartella")
+    x = azioni.add_parser("intestazione", help="ricorda su questo computer l'intestazione dello studio per i prospetti")
+    x.add_argument("righe", nargs="+", help="una riga per ogni parte tra virgolette")
     x = azioni.add_parser("cerca", help="elenca i clienti e i loro file")
     x.add_argument("testo", nargs="*")
     x = azioni.add_parser("importa", help="copia tutti i vecchi .amn nelle cartelle dei clienti")
@@ -114,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
             flusso.reconfigure(encoding="utf-8")
     a = _parser().parse_args(argv)
     try:
-        return {"importa": _importa, "calcola": _calcola, "salva-amn": _salva_amn, "f24": _f24,
+        return {"importa": _importa, "calcola": _calcola, "salva-amn": _salva_amn, "f24": _f24, "prospetto": _prospetto,
                 "modello-f24": _modello_f24, "compila-f24": _compila_f24, "ravvedimento": _ravvedimento, "clienti": _clienti, "verifica-archivio": _verifica}[a.comando](a)
     except (OSError, ValueError) as errore:
         print(f"Errore: {descrizione(errore, getattr(a, 'anonimo', False))}", file=sys.stderr)
@@ -183,6 +194,21 @@ def _f24(a) -> int:
     return 0
 
 
+def _prospetto(a) -> int:
+    come = Pagamento(a.pagamento, a.erede, a.schema_di_atto)
+    r = calcola(leggi_caso(a.caso), a.aliquote or aliquote_dello_studio())
+    caso = Path(a.caso)
+    if a.uscita is None and e_in_archivio(caso, archivio_scelto()):
+        uscita = conserva_prospetto(caso.parent, r, a.rata, come)
+    else:
+        uscita = a.uscita or caso.with_name(f"{caso.stem}_prospetto_{r.caso.anno}.pdf")
+        scrivi_prospetto(r, uscita, studio_ricordato() or "", a.rata, come)
+    print(f"Prospetto salvato in {uscita}.")
+    if r.avvisi:
+        print("\nDA CONTROLLARE PRIMA DI DARLO AL CLIENTE", *(f"- {n}" for n in r.avvisi), sep="\n")
+    return 0
+
+
 def _modello_f24(a) -> int:
     testo = modello_vuoto(a.modello)
     if a.uscita is None:
@@ -220,6 +246,10 @@ def _compila_f24(a) -> int:
 def _clienti(a) -> int:
     if a.azione == "scegli":
         print(f"Archivio dei clienti: {scegli_archivio(a.cartella)}")
+        return 0
+    if a.azione == "intestazione":
+        ricorda_studio("\n".join(a.righe))
+        print(f"Intestazione dei prospetti:\n{studio_ricordato()}")
         return 0
     archivio = apri_archivio(a.archivio)
     if a.azione == "importa":

@@ -65,7 +65,7 @@ def main() -> int:
             ],
             options={
                 "build_exe": {
-                    "build_exe": str(lavoro / "programma"), "packages": ["mariaimuf24", "reportlab.pdfbase"],
+                    "build_exe": str(lavoro / "programma"), "packages": ["mariaimuf24", "reportlab.pdfbase", "reportlab.platypus", "reportlab.lib"],
                     "excludes": ["tkinter", "unittest", "test", "mcp", "pytest", "setuptools", "pip"],
                     "include_files": [(str(RADICE / n), n) for n in ("LICENSE", "AUTORI.md", "README.md")],
                     "include_msvcr": True, "optimize": 0},

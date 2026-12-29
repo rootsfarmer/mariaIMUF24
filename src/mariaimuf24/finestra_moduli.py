@@ -29,12 +29,18 @@ NOMI = {"codice_fiscale": "Codice fiscale", "cognome": "Cognome o denominazione"
         "ufficio": "Codice ufficio", "atto": "Codice atto", "elementi": "Elementi identificativi", "a": "Fino al mese", "da": "Dal mese"}
 
 
+def di_chi(persona: dict) -> str:
+    """Codice fiscale o, se manca, cognome: per capire se due fogli sono della stessa persona."""
+    return "".join(str(persona.get("codice_fiscale") or persona.get("cognome") or "").split()).upper()
+
+
 class Foglio(QWidget):
     """Un modello con le sue caselle. Si allarga con la finestra."""
 
     def __init__(self, modello: Modello, pagina: "PaginaModuli"):
         super().__init__()
         self.modello, self.pagina = modello, pagina
+        self.modificato = False   # scritto e non ancora stampato
         self.sfondo = QLabel(self, pixmap=QPixmap(str(modello.immagine)), scaledContents=True)
         self.posti: list[tuple[QWidget, float, float, float, float]] = []   # casella, x, y, larghezza, altezza in punti
         self.testata: dict[str, QWidget] = {}
@@ -86,7 +92,7 @@ class Foglio(QWidget):
             testo, voci = testo + "\nAffitti:", "elide_affitti"
         elenco = codici()[voci]["codici"] if voci else {}
         if breve == "tributo" and sezione in ("erario", "righe"):
-            elenco = elenco | codici()["erario_atti_privati"]["codici"]
+            elenco = elenco | codici()["erario_atti_privati"]["codici"] | codici()["erario_avvisi"]["codici"]
         if breve == "tributo" and sezione in ("locali", "righe"):
             elenco = elenco | {k: "IMU, " + v[0].lower() + v[1:] for k, v in norme()["tributi"].items()}
         return testo + "".join(f"\n{k}  {v}" for k, v in elenco.items())
@@ -165,6 +171,14 @@ class Foglio(QWidget):
     def persona(self) -> dict:
         return self.leggi()["contribuente"]
 
+    def chi(self) -> str:
+        """Di chi è il foglio: serve a non mescolare due clienti."""
+        return di_chi(self.persona())
+
+    def ha_righe(self) -> bool:
+        dati = self.leggi()
+        return any(r for s in self.modello.sezioni for r in dati[s.nome])
+
     def scrivi_persona(self, persona: dict, solo_vuoti: bool = False):
         for nome, w in self.testata.items():
             gruppo, punto, breve = nome.rpartition(".")
@@ -195,7 +209,6 @@ class PaginaModuli(QWidget):
     def __init__(self, finestra):
         super().__init__(objectName="pagina")
         self.finestra = finestra
-        self.modificato = False
         self._riempio = False
         self.fogli: dict[str, Foglio] = {}
         colonne = QHBoxLayout(self)
@@ -258,11 +271,40 @@ class PaginaModuli(QWidget):
             self.scegli("ordinario")
         return self.fogli[self.nome]
 
-    def scegli(self, nome: str):
-        """Cambia modello tenendo i dati della persona. Le righe di ogni modello restano dove sono."""
+    @property
+    def modificato(self) -> bool:
+        """Vero se almeno un modello, anche non a video, non è ancora stampato."""
+        return any(foglio.modificato and foglio.ha_righe() for foglio in self.fogli.values())
+
+    @modificato.setter
+    def modificato(self, valore: bool):
+        for foglio in ([self.foglio] if valore else self.fogli.values()):
+            foglio.modificato = valore
+
+    def scegli(self, nome: str, con_persona: bool = True):
+        """Cambia modello tenendo i dati della persona. Le righe di ogni modello restano dove sono, se sono della stessa persona."""
         if nome == self.nome:
             return
-        persona = self.foglio.persona() if self.nome else {}
+        persona = self.foglio.persona() if self.nome and con_persona else {}
+        altro, qui = self.fogli.get(nome), self.foglio.chi() if self.nome else ""
+        if altro and altro.ha_righe() and altro.chi() and not qui:
+            persona = {}   # qui non c'è ancora un nome: quello dell'altro modello non si cancella
+        elif persona and altro and altro.ha_righe() and altro.chi() and altro.chi() != qui:
+            # Sull'altro modello c'è l'F24 di un'altra persona: mai i suoi tributi sotto questo nome.
+            risposta = 1
+            if altro.modificato:
+                suo, questo = (p.get("cognome") or p.get("codice_fiscale") for p in (altro.persona(), persona))
+                risposta = self.finestra.chiedi(f"In questo modello c'è un F24 di {suo}, non ancora stampato.", f"Riprendi quello di {suo}",
+                                                f"Ricomincia per {questo}")
+            if risposta < 0:
+                self.scelte.button(list(MODELLI).index(self.nome)).setChecked(True)
+                return
+            if risposta == 0:
+                persona = {}
+            else:
+                self._riempio = True
+                altro.scrivi({"modello": nome})
+                self._riempio = altro.modificato = False
         self._riempio = True
         if nome not in self.fogli:
             self.fogli[nome] = Foglio(MODELLI[nome], self)
@@ -302,7 +344,7 @@ class PaginaModuli(QWidget):
 
     def cambiato(self, *_):
         if not self._riempio:
-            self.modificato = True
+            self.foglio.modificato = True
             self.aggiorna()
 
     def aggiorna(self):
@@ -333,34 +375,46 @@ class PaginaModuli(QWidget):
             self.foglio.scrivi_persona(contribuente_di(trovati[0]), solo_vuoti=True)
 
     def prendi_cliente(self):
-        if self.finestra.cliente:
-            self.foglio.scrivi_persona(contribuente_di(self.finestra.cliente))
+        if not self.finestra.cliente:
+            return
+        persona, prima = contribuente_di(self.finestra.cliente), self.foglio.persona()
+        if self.foglio.ha_righe() and self.foglio.chi() and self.foglio.chi() != di_chi(persona):
+            risposta = self.finestra.chiedi(f"Le righe già scritte sono di {prima.get('cognome') or prima.get('codice_fiscale')}. "
+                                            f"Che cosa fare per {persona.get('cognome') or self.finestra.cliente.nome}?",
+                                            "Svuota le righe", "Tieni le righe")
+            if risposta < 0:
+                return
+            if risposta == 0:
+                self._mostra({"modello": self.nome})
+        self.foglio.scrivi_persona(persona)
 
     # --- File ---
 
-    def puo_lasciare(self) -> bool:
-        return not self.modificato or self.finestra.chiedi(
+    def puo_lasciare(self, nome: str = "") -> bool:
+        """Con un nome guarda solo quel modello, altrimenti tutti."""
+        foglio = self.fogli.get(nome)
+        return not (foglio is not None and foglio.modificato and foglio.ha_righe() if nome else self.modificato) or self.finestra.chiedi(
             "Nella scheda «Altri F24» c'è un F24 non ancora stampato. Se vai avanti si perde.", "Vai avanti") == 0
 
     def svuota(self):
-        if self.puo_lasciare():
+        if self.puo_lasciare(self.foglio.modello.nome):
             self._mostra({"modello": self.nome})
 
     def mostra(self, dati: dict):
         """Apre un F24 già compilato: dal calcolo dell'IMU, da un file o dall'archivio."""
-        if self.puo_lasciare():
+        if self.puo_lasciare(modello_di(dati).nome):
             self._mostra(dati)
             self.finestra.vai(self.finestra.pagine.indexOf(self))
 
     def _mostra(self, dati: dict):
-        self.scegli(modello_di(dati).nome)
+        self.scegli(modello_di(dati).nome, con_persona=False)
         self._riempio = True
         try:
             self.foglio.scrivi(dati)
             self.scadenza.setText(a_testo(dati.get("scadenza")))
         finally:
             self._riempio = False
-        self.modificato = False
+        self.foglio.modificato = False
         self._dal_contribuente()
         self.aggiorna()
 
@@ -386,7 +440,7 @@ class PaginaModuli(QWidget):
         except (OSError, ValueError) as errore:
             f.errore(f"F24 non creato. {errore}")
             return None
-        self.modificato = False
+        self.foglio.modificato = False
         f.statusBar().showMessage(f"F24 salvato nella cartella {cliente.nome}: {percorso.name}")
         f.aggiorna_clienti()
         f._apri_fuori(percorso)

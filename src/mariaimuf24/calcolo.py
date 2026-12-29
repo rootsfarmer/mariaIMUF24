@@ -14,6 +14,7 @@ from .caso import LUSSO, Caso, Immobile
 from .errori import ErroreCaso
 from .norme import Aliquota, cerca_aliquota, moltiplicatore, norme, tabella_comune, valore
 
+A_MANO = "indicata nel caso"   # fonte di un'aliquota scritta nel caso e non presa dalle tabelle
 MINIMO_DA_CONTROLLARE = 12  # euro: sotto questa cifra il regolamento comunale può non chiedere il versamento
 
 
@@ -196,10 +197,10 @@ def _aliquote(n: int, i: Immobile, anno: int, fattispecie: str, cartella, avvisi
         return cerca_aliquota(tabella, a, fattispecie, i.categoria, i.aliquota_comune)
 
     if i.aliquota is not None:
-        attuale = Aliquota(Fraction(i.aliquota), "indicata nel caso", anno)
+        attuale = Aliquota(Fraction(i.aliquota), A_MANO, anno)
     else:
         attuale = cerca(anno)
-    precedente = Aliquota(Fraction(i.aliquota_acconto), "indicata nel caso", anno - 1) \
+    precedente = Aliquota(Fraction(i.aliquota_acconto), A_MANO, anno - 1) \
         if i.aliquota_acconto is not None else cerca(anno - 1)
     if attuale is None and precedente is None:
         raise ErroreCaso(f"Immobile {n}, comune {i.comune}: manca l'aliquota {anno} per «{fattispecie}». "

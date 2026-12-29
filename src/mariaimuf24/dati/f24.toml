@@ -65,3 +65,14 @@ fonte = "Risoluzione Agenzia delle Entrate n. 9/E del 20/02/2020. Anno di riferi
 1552 = "atti privati, imposta di bollo"
 1553 = "atti privati, sanzione sul bollo, ravvedimento"
 1554 = "atti privati, interessi"
+
+# Somme chieste dall'ufficio con un avviso, per atti privati e successioni. Codice ufficio, codice atto e anno sono sull'avviso.
+[erario_avvisi]
+fonte = "Agenzia delle Entrate, ricerca dei codici tributo (elencoTributi.php), letta il 29/12/2026"
+[erario_avvisi.codici]
+A146 = "da avviso: atti privati e successioni, imposta di bollo"
+A148 = "da avviso: atti privati e successioni, sanzione sul bollo"
+A151 = "da avviso: atti privati e successioni, tributi speciali e compensi"
+A152 = "da avviso: atti privati e successioni, interessi"
+A196 = "da avviso: atti privati, imposta di registro"
+A197 = "da avviso: atti privati, sanzione sul registro"

@@ -5,6 +5,6 @@ Il programma porta il nome di Maria Linciano, a cui è dedicato.
 Distribuito con licenza GNU GPL-3.0 o successiva (file LICENSE).
 """
 
-__version__ = "0.5.1"
+__version__ = "0.6.0"
 NOME = "mariaIMUF24"
 DEDICA = "dedicato a Maria Linciano"

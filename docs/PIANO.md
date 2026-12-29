@@ -8,6 +8,7 @@
 | 0.4 | **Salvataggio in `.amn`**, che il vecchio sito riapre. Aliquote 2025 e 2026 di 25 comuni. Aliquote dell'anno prima caricate con un pulsante | fatta, in collaudo |
 | 0.5 | **F24 ordinario, semplificato ed ELIDE** per qualsiasi tributo: scheda «Altri F24», comandi `modello-f24` e `compila-f24`, strumenti `guida_f24` e `compila_f24` per le IA | fatta, in collaudo |
 | 0.5.1 | **Anno nuovo per tutti i clienti** con un pulsante, `clienti rifai-tutti` e `prepara_tutti`: elenco finale con importi e cose da controllare | fatta, in collaudo |
+| 0.6 | **Prospetto PDF per il cliente**, con l'intestazione dello studio tenuta solo sul computer: scheda F24, comando `prospetto`, strumento `prospetto_cliente`. Codici degli avvisi per atti privati. Correzione: in «Altri F24» le righe di una persona non passano più sotto il nome di un'altra; avviso prima di perdere aliquote o F24 non salvati | fatta, in collaudo |
 | 0.6 | Aliquote 2027 dei comuni | quando escono |
 | 0.7 | Dichiarazione IMU | da valutare |
 | 0.3.1 | Importazione guidata dei `.amn`. Installatore Windows `.msi`, senza Python e senza amministratore | fatta, in collaudo |
@@ -82,11 +83,12 @@ ricalcola lì un immobile può cambiare qualche centesimo.
 - Porto Cesareo 2026: aliquota del comodato previsto dalla legge (6,82 o 6,6 per mille), da chiedere al comune.
 
 - Accettazione allo sportello di un F24 stampato dal programma: da provare con il primo pagamento vero, per ognuno dei tre modelli.
-- Codici degli avvisi per atti privati e successioni (A146, A148, A151, A152, A196, A197): le Risoluzioni 73/E e 76/E del 2020 li hanno in
-  parte rinominati e non sono state lette. Il programma li accetta come ogni codice, senza descrizione.
 - Lunghezza di alcuni codici INPS, INAIL e altri enti: presa dai limiti del vecchio sito, non da una fonte ufficiale.
 - Compilazione della detrazione in acconto e saldo: divisa secondo i mesi di ogni semestre.
 - Cumulo fra comodato e immobile storico, oggi bloccato. Comodato e inagibilità si escludono: la casa deve essere abitata
   nel primo caso e non usata nel secondo (c. 747).
-- Quota di un'altra abitazione posseduta da chi dà la casa in comodato: il programma la conta come altra abitazione.
-- Importo minimo sotto il quale non si versa, che dipende dal regolamento comunale.
+- Quota di un'altra abitazione posseduta da chi dà la casa in comodato: il programma la conta come altra abitazione. Il 29/12/2026
+  nessuna fonte ufficiale trovata, né su questo né sul cumulo con l'immobile storico.
+- Importo minimo sotto il quale non si versa: lo fissa ogni comune (art. 123, c. 6, D.Lgs. 33/2025, che dal 2027 sostituisce l'art. 25
+  L. 289/2002; testo letto su miolegale.it, da rileggere su Normattiva). Il programma avvisa e non toglie niente. Regolamenti da leggere.
+- Legge di bilancio 2027: testo ufficiale da leggere per eventuali modifiche all'IMU.

@@ -37,6 +37,8 @@ jobs:
             & "$dove\mariaimuf24-comandi.exe" compila-f24 "esempi/$m.toml" -o "$env:RUNNER_TEMP\$m.pdf"
             if ($LASTEXITCODE -or -not (Test-Path "$env:RUNNER_TEMP\$m.pdf")) { throw "F24 non riuscito: $m" }
           }
+          & "$dove\mariaimuf24-comandi.exe" prospetto esempi/tutti_i_casi.toml -o "$env:RUNNER_TEMP\prospetto.pdf"
+          if ($LASTEXITCODE -or -not (Test-Path "$env:RUNNER_TEMP\prospetto.pdf")) { throw "Prospetto non riuscito" }
           $f = Start-Process "$dove\mariaIMUF24.exe" -PassThru
           Start-Sleep 8
           if ($f.HasExited) { throw "La finestra non si apre" }

@@ -1,6 +1,12 @@
 Programma libero e gratuito per calcolare l'IMU e stampare l'F24, dedicato a Maria Linciano. In collaudo: controllare dati,
 aliquote e scadenze prima di pagare.
 
+**Novità della 0.6**
+- **Correzione importante, aggiornare**: nella scheda «Altri F24», passando da un cliente a un altro, le righe del primo potevano restare sotto il nome del secondo. Ora il programma le svuota o chiede che cosa fare. Chi ha stampato da quella scheda F24 di più clienti di seguito controlli che nome e tributi corrispondano.
+- **Prospetto per il cliente**: un PDF con immobili, imposta di ognuno, quanto pagare ed entro quando. Si crea dalla scheda F24, con l'intestazione dello studio, che resta solo sul computer.
+- Avviso prima di perdere un F24 non ancora stampato o aliquote scritte e non salvate.
+- Descrizione dei codici degli avvisi per atti privati e successioni (A146, A148, A151, A152, A196, A197).
+
 **Novità della 0.5.1**
 - **«Rifai tutti per il 2027…»**, nella scheda Clienti: crea in una volta sola i calcoli dell'anno nuovo per tutti i clienti, dalla cartella dei vecchi `.amn`. Alla fine mostra l'elenco con acconto, saldo e cose da controllare.
 - I vecchi file non si toccano e chi ha già l'anno nuovo resta com'è: si può ripetere quando escono le aliquote. Fino ad allora il saldo è provvisorio.

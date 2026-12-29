@@ -14,7 +14,7 @@ per_categoria = { "D/3" = 8.6 }
 
 [2026]
 # Comodato: parenti di primo grado, contratto di almeno 12 mesi, un solo immobile (A/2-A/7).
-fonte = "Valgono le aliquote 2025, nessun prospetto pubblicato per il 2026 (indicazioni del Dipartimento delle Finanze sulla seconda rata IMU 2026). Prospetto n. 9363, delibera C.C. n. 72 del 28/05/2025, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+fonte = "Valgono le aliquote 2025, nessun prospetto pubblicato per il 2026 (indicazioni del Dipartimento delle Finanze sulla seconda rata IMU 2026). Prospetto n. 9363, delibera C.C. n. 72 del 28/05/2025, sito del Dipartimento delle Finanze, letto il 29/12/2026. Stesse aliquote sul sito del Comune, che indica la delibera C.C. n. 30 del 18/02/2026"
 abitazione_lusso = 6
 rurali = 1
 comodato = 8.6

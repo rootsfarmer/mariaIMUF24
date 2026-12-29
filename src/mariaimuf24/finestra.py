@@ -20,8 +20,8 @@ from PySide6.QtWidgets import (
 
 from . import DEDICA, NOME, __version__
 from .archivio import (CODICE_FISCALE, FATTISPECIE, Cliente, Documento, aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto,
-                       cartella_cliente, cerca_clienti, conserva_amn, conserva_calcolo, conserva_f24, importa_archivio, leggi_dati,
-                       ricorda_vecchi, salva_aliquote, salva_caso, scegli_archivio, vecchi_ricordati)
+                       cartella_cliente, cerca_clienti, conserva_amn, conserva_calcolo, conserva_f24, conserva_prospetto, importa_archivio, leggi_dati,
+                       ricorda_studio, ricorda_vecchi, salva_aliquote, salva_caso, scegli_archivio, studio_ricordato, vecchi_ricordati)
 from .blocco import Blocco, clienti_per_anno, rifai_per_anno
 from .calcolo import Risultato, calcola
 from .campi import a_testo, coppie_da_testo, coppie_in_testo, da_testo, primo_errore
@@ -168,7 +168,7 @@ class Finestra(QMainWindow):
         self.pagine.setCurrentIndex(scheda)
         if scheda == F24:
             self.mostra_f24()
-        elif scheda == ALIQUOTE:
+        elif scheda == ALIQUOTE and not self.aliquote_da_salvare():   # se no si perde ciò che è scritto
             self.aggiorna_comuni()
         elif scheda == MODULI:
             self.altri.aggiorna()
@@ -223,6 +223,8 @@ class Finestra(QMainWindow):
                                   "Li copia nelle cartelle dei clienti. Gli originali non vengono toccati.")
         destra.addLayout(riga(pulsante("Cambia cartella dell'archivio…", self.scegli_cartella,
                                            "La cartella nuova dei clienti, non quella dei vecchi file .amn."), self.b_importa))
+        destra.addLayout(riga(pulsante("Intestazione dello studio…", self.cambia_studio,
+                                       "Il nome e gli indirizzi in alto nei prospetti per i clienti. Restano solo su questo computer.")))
         colonne.addLayout(destra, 3)
         return pagina
 
@@ -265,7 +267,7 @@ class Finestra(QMainWindow):
         self.avviso_clienti.setText(self.archivio_rifiutato if not self.archivio else "" if not cliente or self.righe_documenti else "Nessun calcolo: preparare un caso nuovo.")
         self.documenti.setRowCount(len(self.righe_documenti))
         nomi = {"caso": "Caso da calcolare", "calcolo": "Calcolo conservato", "F24": "F24 stampato", "vecchio sito": "Calcolo del vecchio sito",
-                "amn": "Calcolo salvato in .amn", "modulo": "F24 da riaprire e cambiare"}
+                "amn": "Calcolo salvato in .amn", "modulo": "F24 da riaprire e cambiare", "prospetto": "Prospetto per il cliente"}
         for n, d in enumerate(self.righe_documenti):
             for k, testo in enumerate((str(d.anno or ""), nomi[d.tipo], d.percorso.name)):
                 self.documenti.setItem(n, k, QTableWidgetItem(testo))
@@ -293,7 +295,7 @@ class Finestra(QMainWindow):
             self.usa_archivio(scelta)
 
     def usa_archivio(self, cartella):
-        if not self.puo_lasciare_il_caso():
+        if not self.puo_lasciare_le_aliquote() or not self.puo_lasciare_il_caso():
             return
         try:
             self.archivio = scegli_archivio(cartella)
@@ -496,7 +498,7 @@ class Finestra(QMainWindow):
         d = self._documento()
         if d is None:
             return
-        if d.tipo in ("calcolo", "F24"):
+        if d.tipo in ("calcolo", "F24", "prospetto"):
             self._apri_fuori(d.percorso)
         elif d.tipo == "modulo":
             self.altri.apri(d.percorso)
@@ -587,7 +589,7 @@ class Finestra(QMainWindow):
         return percorso
 
     def closeEvent(self, evento):
-        if self.altri.puo_lasciare() and self.puo_lasciare_il_caso():
+        if self.altri.puo_lasciare() and self.puo_lasciare_le_aliquote() and self.puo_lasciare_il_caso():
             evento.accept()
         else:
             evento.ignore()
@@ -941,7 +943,7 @@ class Finestra(QMainWindow):
         sinistra.addWidget(etichetta("Comuni", "titolo"))
         self.comuni = QListWidget()
         self.comuni.setAccessibleName("Comuni con aliquote")
-        self.comuni.currentItemChanged.connect(lambda v, _: self.mostra_comune(v.data(Qt.ItemDataRole.UserRole) if v else ""))
+        self.comuni.currentItemChanged.connect(self._comune_scelto)
         sinistra.addWidget(self.comuni, 1)
         sinistra.addLayout(riga(pulsante("Altro comune…", self.altro_comune)))
         colonne.addLayout(sinistra, 2)
@@ -967,7 +969,8 @@ class Finestra(QMainWindow):
             m.setVerticalSpacing(6)
             due.addLayout(m, 1)
         self.anno_aliquote = QSpinBox(minimum=2020, maximum=2100, value=anno_da_preparare())
-        self.anno_aliquote.valueChanged.connect(self._riempi_aliquote)
+        self.anno_aliquote.setKeyboardTracking(False)   # cambia anno solo a numero finito
+        self.anno_aliquote.valueChanged.connect(self._anno_scelto)
         self.nome_comune = QLineEdit()
         self.fonte = QLineEdit(placeholderText="Delibera C.C. n. 8 del 13/04/2027, sito del Ministero")
         moduli[0].addRow("Anno", self.anno_aliquote)
@@ -987,6 +990,7 @@ class Finestra(QMainWindow):
         destra.addLayout(riga(self.b_aliquote, self.b_anno_prima))
         colonne.addLayout(destra, 5)
         self.codice_comune = ""
+        self._anno_mostrato, self._aliquote_lette = self.anno_aliquote.value(), self._aliquote_scritte()
         return pagina
 
     def aggiorna_comuni(self):
@@ -1028,6 +1032,56 @@ class Finestra(QMainWindow):
                 self.anni.setItem(n, k, QTableWidgetItem(x))
         self._riempi_aliquote()
 
+    # Le aliquote scritte e non salvate non si perdono cambiando comune, anno, archivio o chiudendo.
+
+    def _aliquote_scritte(self) -> list[str]:
+        return [c.text().strip() for c in (self.nome_comune, self.fonte, *self.aliquote.values(), self.per_categoria, self.particolari)]
+
+    def aliquote_da_salvare(self) -> bool:
+        return self._aliquote_scritte() != self._aliquote_lette
+
+    def puo_lasciare_le_aliquote(self) -> bool:
+        if not self.aliquote_da_salvare():
+            return True
+        risposta = self.chiedi(f"Le aliquote di {self.nome_comune.text() or self.codice_comune} per il {self._anno_mostrato} non sono "
+                               "salvate.", "Salva", "Non salvare")
+        if risposta == 0:
+            return self.salva_anno()
+        if risposta == 1:
+            self._riempi_aliquote()   # rimette quelle salvate
+        return risposta == 1
+
+    def _comune_scelto(self, voce, prima=None):
+        codice = voce.data(Qt.ItemDataRole.UserRole) if voce else ""
+        if codice == self.codice_comune:
+            return
+        if self.aliquote_da_salvare():
+            lasciare = self.puo_lasciare_le_aliquote()   # salvando, l'elenco si rifà: la voce si ricerca per codice
+            self._segna_comune(codice if lasciare else self.codice_comune)
+            if not lasciare:
+                return
+        self.mostra_comune(codice)
+
+    def _segna_comune(self, codice: str):
+        self.comuni.blockSignals(True)
+        for n in range(self.comuni.count()):
+            if self.comuni.item(n).data(Qt.ItemDataRole.UserRole) == codice:
+                self.comuni.setCurrentRow(n)
+        self.comuni.blockSignals(False)
+
+    def _segna_anno(self, anno: int):
+        self.anno_aliquote.blockSignals(True)
+        self.anno_aliquote.setValue(anno)
+        self.anno_aliquote.blockSignals(False)
+
+    def _anno_scelto(self, anno: int):
+        if self.aliquote_da_salvare():
+            self._segna_anno(self._anno_mostrato)   # si salva l'anno a cui si riferiscono le caselle
+            if not self.puo_lasciare_le_aliquote():
+                return
+            self._segna_anno(anno)
+        self._riempi_aliquote()
+
     def _riempi_aliquote(self, *_):
         t = self._tabella(self.codice_comune) if self.codice_comune else {}
         anno = t.get(str(self.anno_aliquote.value()), {})
@@ -1038,6 +1092,7 @@ class Finestra(QMainWindow):
                                     else f"{self.anno_aliquote.value()}: aliquote non ancora inserite.")
         self.b_aliquote.setEnabled(bool(self.archivio and self.codice_comune))
         self.b_anno_prima.setEnabled(str(self.anno_aliquote.value() - 1) in t)
+        self._anno_mostrato, self._aliquote_lette = self.anno_aliquote.value(), self._aliquote_scritte()
 
     def carica_anno_prima(self):
         """Copia nelle caselle le aliquote dell'anno prima, senza salvarle: la fonte resta da scrivere."""
@@ -1065,12 +1120,14 @@ class Finestra(QMainWindow):
     def altro_comune(self):
         codice, si = QInputDialog.getText(self, NOME, "Codice catastale del comune, ad esempio F604:")
         if si and CODICE_COMUNE.fullmatch(codice.strip().upper()):
+            if not self.puo_lasciare_le_aliquote():
+                return
             self.codice_comune = codice.strip().upper()
             self.aggiorna_comuni()
         elif si:
             self.errore("Servono una lettera e tre cifre, ad esempio F604.")
 
-    def salva_anno(self):
+    def salva_anno(self) -> bool:
         try:
             aliquote = {k: da_testo("aliquota", e.text()) for k, e in self.aliquote.items()}
             for k, v in aliquote.items():
@@ -1081,10 +1138,11 @@ class Finestra(QMainWindow):
                            coppie_da_testo(self.particolari.text()))
         except (OSError, ValueError) as errore:
             self.errore(f"Aliquote non salvate. {errore}")
-            return
+            return False
         self.statusBar().showMessage("Aliquote salvate: valgono per tutti i clienti.", 6000)
         self.aggiorna_comuni()
         self.ricalcola()
+        return True
 
     # --- F24 --------------------------------------------------------------------------------------------
 
@@ -1145,9 +1203,11 @@ class Finestra(QMainWindow):
         self.t_f24, self.v_f24 = etichetta(), etichetta("", "totale")
         self.b_crea = pulsante("Crea il PDF", self.stampa, "Salva il caso e mette il PDF nella cartella del cliente.", True)
         self.b_ritocca = pulsante("Cambia a mano…", self.ritocca, "Apre questo F24 nella scheda «Altri F24», dove si può modificare ogni casella.")
+        self.b_prospetto = pulsante("Prospetto per il cliente", self.stampa_prospetto,
+                                    "Un PDF da dare al cliente: immobili, imposta, quanto pagare ed entro quando.")
         self.note_f24 = etichetta()
         self.note_f24.setAlignment(Qt.AlignmentFlag.AlignTop)
-        for w in (self.t_f24, self.v_f24, self.b_crea, self.b_ritocca):
+        for w in (self.t_f24, self.v_f24, self.b_crea, self.b_prospetto, self.b_ritocca):
             c.addWidget(w)
         zona = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
         zona.setWidget(self.note_f24)
@@ -1215,6 +1275,7 @@ class Finestra(QMainWindow):
         self.note_f24.setText(testo)
         for b in (self.b_crea, self.b_ritocca):
             b.setEnabled(bool(righe))
+        self.b_prospetto.setEnabled(r is not None)
         self.pdf = [d.percorso for d in self.del_caso.documenti() if d.tipo == "F24"] if self.del_caso else []
         self.stampati.clear()
         self.stampati.addItems([p.stem for p in self.pdf])
@@ -1241,6 +1302,40 @@ class Finestra(QMainWindow):
             return None
         self.mostra_f24()
         self.statusBar().showMessage(f"F24 salvato: {percorso.name}" + (f", {fogli} fogli da pagare tutti" if fogli > 1 else ""))
+        if self.cliente == self.del_caso:
+            self.mostra_cliente(self.cliente)
+        self._apri_fuori(percorso)
+        return percorso
+
+    def chiedi_studio(self) -> str | None:
+        """Le righe dell'intestazione, oppure None se si annulla."""
+        testo, si = QInputDialog.getMultiLineText(self, "Intestazione dello studio", "Compare in alto nei prospetti per i clienti. La prima riga "
+                                                  "è il nome, le altre indirizzi e telefono.\nSi può lasciare vuota.", studio_ricordato() or "")
+        return testo if si else None
+
+    def cambia_studio(self) -> bool:
+        testo = self.chiedi_studio()
+        if testo is None:
+            return False
+        try:
+            ricorda_studio(testo)
+        except OSError as errore:
+            self.errore(f"Intestazione non salvata. {errore}")
+            return False
+        self.statusBar().showMessage("Intestazione dei prospetti salvata su questo computer.")
+        return True
+
+    def stampa_prospetto(self) -> Path | None:
+        if self.modificato and not self.salva():
+            return None
+        if studio_ricordato() is None and not self.cambia_studio():   # solo la prima volta
+            return None
+        try:
+            percorso = conserva_prospetto(self.del_caso.cartella, self.risultato, self.rata, self.come_si_paga())
+        except (OSError, ValueError) as errore:
+            self.errore(f"Prospetto non creato. {errore}")
+            return None
+        self.statusBar().showMessage(f"Prospetto salvato: {percorso.name}")
         if self.cliente == self.del_caso:
             self.mostra_cliente(self.cliente)
         self._apri_fuori(percorso)

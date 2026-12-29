@@ -14,7 +14,8 @@ from mcp.server.mcpserver import MCPServer  # libreria mcp, versione 2
 from .amn import caso_da_amn, leggi_amn
 from .amn_scrivi import in_amn
 from .archivio import (aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto, cerca_clienti, con_contribuente,
-                       conserva_amn, conserva_calcolo, conserva_f24, conserva_modulo, e_in_archivio)
+                       conserva_amn, conserva_calcolo, conserva_f24, conserva_modulo, conserva_prospetto,
+                       e_in_archivio, studio_ricordato)
 from .blocco import riassunto_blocco, rifai_per_anno
 from .calcolo import calcola
 from .campi import data
@@ -23,6 +24,7 @@ from .compila import codici, compila, leggi_modulo, modello_vuoto, modulo_in_tom
 from .errori import ErroreCaso, descrizione
 from .f24 import note_di_stampa, righe_della_rata, scadenza_di, scrivi_f24
 from .norme import norme
+from .prospetto import scrivi_prospetto
 from .ravvedimento import Pagamento
 from .resoconto import in_json, in_testo, prospetto
 
@@ -94,6 +96,32 @@ def stampa_f24(percorso: str, rata: str, uscita: str | None = None, aliquote: st
 
 
 @server.tool()
+def prospetto_cliente(percorso: str, uscita: str | None = None, rata: str | None = None, pagamento: str | None = None,
+                      erede: bool = False, schema_di_atto: bool = False, aliquote: str | None = None) -> str:
+    """Crea il PDF da dare al cliente: immobili, imposta di ognuno, quanto pagare ed entro quando. Non è un F24.
+
+    percorso: file del caso (.toml).
+    uscita: nuovo file .pdf, mai sovrascritto. Si può omettere se il caso è nell'archivio dei clienti: va nella sua cartella.
+    rata: "acconto", "saldo" o "unica", solo se quel versamento è in ritardo o già pagato in parte: aggiunge il suo conto.
+    pagamento, erede, schema_di_atto: come in stampa_f24.
+    Il PDF contiene i dati del contribuente e l'intestazione dello studio scelta su questo computer. La risposta è anonima.
+    """
+    try:
+        r = calcola(leggi_caso(percorso), aliquote or aliquote_dello_studio())
+        come = Pagamento(data(pagamento) if pagamento else date.today(), erede, schema_di_atto)
+        if uscita:
+            scrivi_prospetto(r, uscita, studio_ricordato() or "", rata, come)
+        elif e_in_archivio(percorso, archivio_scelto()):
+            conserva_prospetto(Path(percorso).parent, r, rata, come)
+        else:
+            return "Errore: indicare `uscita`, il nuovo file PDF: il caso non è nell'archivio dei clienti."
+    except (OSError, ValueError) as errore:
+        return f"Errore: {descrizione(errore, True)}"
+    return "\n".join([f"Prospetto creato. IMU {r.caso.anno}: acconto {r.totale_acconto} euro, saldo {r.totale_saldo} euro.",
+                      *(["Da controllare prima di darlo al cliente:"] if r.avvisi else []), *(f"- {n}" for n in r.avvisi)])
+
+
+@server.tool()
 def guida_f24(modello: str) -> str:
     """Campi, formato e codici per compilare un F24. Da chiamare prima di compila_f24.
 
@@ -119,6 +147,7 @@ def guida_f24(modello: str) -> str:
                      "Adempimenti successivi: anno in cui scade l'adempimento. Coobbligato: l'altra parte, codice 63.")
     else:
         righe += elenco("tributo, atti privati (sezione Erario, anno di formazione dell'atto)", codici()["erario_atti_privati"]["codici"])
+        righe += elenco("tributo, da un avviso dell'ufficio (codice ufficio, codice atto e anno sono scritti sull'avviso)", codici()["erario_avvisi"]["codici"])
         righe += elenco("tributo, IMU", norme()["tributi"])
     return "\n".join(righe)
 

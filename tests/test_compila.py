@@ -232,7 +232,7 @@ def test_strumenti_per_le_ia(archivio, tmp_path):
     from mariaimuf24.server_mcp import compila_f24, guida_f24
 
     assert all(x in guida_f24("elide") for x in ("1501", "controparte", "[[versamenti]]", "17 caratteri"))
-    assert all(x in guida_f24("semplificato") for x in ("1550", "3918"))
+    assert all(x in guida_f24("semplificato") for x in ("1550", "A196", "3918"))
     assert guida_f24("f23").startswith("Errore")
     uscita = tmp_path / "ia.pdf"
     prova = compila_f24(elide(), solo_controllo=True)

@@ -6,3 +6,30 @@ fonte = "Delibera C.C. n. 8 del 13/04/2023"
 altri_fabbricati = 9.8
 terreni = 9.8
 aree = 9.8
+
+[2024]
+fonte = "Delibera C.C. n. 37 del 30/11/2023, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 2
+rurali = 0
+gruppo_d = 9.8
+altri_fabbricati = 9.8
+terreni = 9.8
+aree = 9.8
+
+[2025]
+fonte = "Prospetto n. 8922, delibera C.C. n. 3 del 14/03/2025, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 2
+rurali = 0
+gruppo_d = 9.8
+altri_fabbricati = 9.8
+terreni = 9.8
+aree = 9.8
+
+[2026]
+fonte = "Prospetto n. 13318, delibera C.C. n. 4 del 30/01/2026, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 2
+rurali = 0
+gruppo_d = 9.8
+altri_fabbricati = 9.8
+terreni = 9.8
+aree = 9.8

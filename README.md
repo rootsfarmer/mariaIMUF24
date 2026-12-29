@@ -5,7 +5,7 @@
 Programma libero e gratuito per calcolare l'**IMU** e le righe del modello **F24** (acconto e saldo),
 per Windows e Linux. Pensato per CAF, studi e cittadini. Dedicato a Maria Linciano.
 
-> Versione 0.3.1, in collaudo. Controllare dati, aliquote e scadenze prima di pagare.
+> Versione 0.4.0, in collaudo. Controllare dati, aliquote e scadenze prima di pagare.
 
 ## Cosa fa
 
@@ -22,6 +22,8 @@ per Windows e Linux. Pensato per CAF, studi e cittadini. Dedicato a Maria Lincia
   in banca, posta o tabaccheria.
 - **Non inventa le aliquote**: se manca la delibera il calcolo si ferma e lo dice.
 - Legge i vecchi file `.amn` del sito amministrazionicomunali.it, senza modificarli.
+- Salva i calcoli nuovi anche in `.amn`: si riaprono qui e sul sito, con «Carica File».
+- Contiene le aliquote 2025 e 2026 di 25 comuni, quasi tutti del Salento, ognuna con la sua delibera.
 - **Archivio dei clienti**: una cartella per cliente, ricerca per nome o codice fiscale, passaggio
   all'anno nuovo, ogni calcolo e ogni F24 conservati.
 - **Finestra** con quattro schede: Clienti, Calcolo, Aliquote, F24.
@@ -75,6 +77,7 @@ mariaimuf24 f24 caso.toml --rata acconto --pagamento 10/07/2027     # in ritardo
 mariaimuf24 ravvedimento 250,00 16/06/2026 --pagamento 28/12/2026   # su un importo qualsiasi
 mariaimuf24 calcola caso.toml --json --anonimo          # senza nome né descrizioni
 mariaimuf24 importa vecchio.amn -o caso.toml --anno 2027
+mariaimuf24 salva-amn caso.toml -o nuovo.amn            # calcolo da riaprire qui o sul vecchio sito
 mariaimuf24 clienti scegli CARTELLA                     # dove tenere l'archivio, una volta sola
 mariaimuf24 clienti importa CARTELLA_VECCHI_AMN         # copia ogni .amn nella cartella del suo cliente
 mariaimuf24 clienti cerca rossi
@@ -141,7 +144,7 @@ pip install -e ".[mcp,pdf]"
 claude mcp add mariaimuf24 -- mariaimuf24-mcp
 ```
 
-Strumenti: `calcola_imu`, `stampa_f24`, `importa_amn`, `cerca_cliente` e `prepara_anno`. Il calcolo avviene sul
+Strumenti: `calcola_imu`, `stampa_f24`, `importa_amn`, `salva_amn`, `cerca_cliente` e `prepara_anno`. Il calcolo avviene sul
 computer. All'IA arrivano comune, categorie, quote e importi, non i dati del contribuente né le descrizioni, salvo
 richiesta con `anonimo=False`. Fanno eccezione gli ultimi due: mostrano il nome del cliente cercato e i suoi file.
 

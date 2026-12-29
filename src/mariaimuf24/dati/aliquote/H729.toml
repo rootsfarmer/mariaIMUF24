@@ -1,0 +1,21 @@
+comune = "Salve"
+
+[2025]
+# Terreni: il prospetto li dice esenti (c. 758), comune montano o di collina.
+fonte = "Prospetto n. 4759, delibera C.C. n. 3 del 18/02/2025, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 0
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 0
+aree = 10.6
+
+[2026]
+# Terreni: il prospetto li dice esenti (c. 758), comune montano o di collina.
+fonte = "Valgono le aliquote 2025, nessun prospetto pubblicato per il 2026 (indicazioni del Dipartimento delle Finanze sulla seconda rata IMU 2026). Prospetto n. 4759, delibera C.C. n. 3 del 18/02/2025, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 0
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 0
+aree = 10.6

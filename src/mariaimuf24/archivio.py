@@ -4,6 +4,7 @@
                                         2027 calcolo 2027-05-30 101500.json  ogni calcolo conservato
                                         2027 F24 acconto 2027-05-30 101501.pdf
                                         2027 F24 acconto ravvedimento ….txt  sanzione e interessi spiegati
+                                        2027 IMU 2027-05-30 101500.amn     lo stesso calcolo, da riaprire sul vecchio sito
                                         2022 nome originale.amn            copia del vecchio file
                                         versioni/                          i casi prima di ogni modifica
     ARCHIVIO/_aliquote/F604.toml                                           aliquote aggiunte dallo studio
@@ -23,6 +24,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from .amn import caso_da_amn, leggi_amn
+from .amn_scrivi import in_amn
 from .calcolo import Risultato
 from .caso import caso_da_dati, in_toml, in_valore, porta_ad_anno, scrivi_nuovo
 from .errori import ErroreCaso
@@ -34,6 +36,7 @@ from .resoconto import in_json, prospetto
 IMPOSTAZIONI = Path.home() / ".mariaimuf24.toml"
 CODICE_FISCALE = re.compile(r"[A-Z]{6}[A-Z0-9]{9}[A-Z]|\d{11}")
 TIPI = {".toml": "caso", ".json": "calcolo", ".pdf": "F24", ".amn": "vecchio sito"}
+NOSTRO_AMN = re.compile(r"20\d\d IMU 20\d\d-\d\d-\d\d \d{6}( \(\d+\))?\.amn")   # quelli creati da conserva_amn
 DA_CONTROLLARE = "# DA CONTROLLARE: "
 
 
@@ -121,12 +124,13 @@ class Cliente:
         for p in self.cartella.iterdir():
             if p.suffix.lower() in TIPI and p.is_file():
                 anno = re.match(r"(20\d\d)\b", p.name)
-                trovati.append(Documento(p, int(anno[1]) if anno else 0, TIPI[p.suffix.lower()]))
+                tipo = "amn" if NOSTRO_AMN.fullmatch(p.name) else TIPI[p.suffix.lower()]
+                trovati.append(Documento(p, int(anno[1]) if anno else 0, tipo))
         return sorted(trovati, key=_dal_piu_recente)
 
 
 def _dal_piu_recente(d: Documento):
-    return -d.anno, list(TIPI.values()).index(d.tipo), len(d.percorso.stem) if d.tipo == "caso" else 0, \
+    return -d.anno, [*TIPI.values(), "amn"].index(d.tipo), len(d.percorso.stem) if d.tipo == "caso" else 0, \
         -d.percorso.stat().st_mtime, d.percorso.name
 
 
@@ -224,7 +228,7 @@ def importa_archivio(origine, archivio: Path, avanza=lambda n: None) -> Importaz
             continue
         if cliente not in copie:
             esito.clienti.append(cliente)
-            copie[cliente] = {d.percorso.read_bytes() for d in cliente.documenti() if d.tipo == "vecchio sito"}
+            copie[cliente] = {d.percorso.read_bytes() for d in cliente.documenti() if d.tipo in ("vecchio sito", "amn")}
         if contenuto in copie[cliente]:
             esito.presenti += 1
             continue
@@ -315,6 +319,17 @@ def conserva_calcolo(cartella: Path, r: Risultato) -> Path | None:
     percorso = _libero(cartella, f"{r.caso.anno} calcolo {_adesso()}", ".json")
     scrivi_nuovo(percorso, testo)
     return percorso
+
+
+def conserva_amn(cartella: Path, r: Risultato) -> tuple[Path, list[str]]:
+    """Salva il calcolo anche nel formato .amn. Restituisce il file e che cosa può cambiare riaprendolo sul vecchio sito."""
+    contenuto, note = in_amn(r)
+    for d in Cliente(cartella).documenti():
+        if d.tipo == "amn" and d.percorso.read_bytes() == contenuto:
+            return d.percorso, note
+    percorso = _libero(cartella, f"{r.caso.anno} IMU {_adesso()}", ".amn")
+    scrivi_nuovo(percorso, contenuto)
+    return percorso, note
 
 
 def conserva_f24(cartella: Path, r: Risultato, rata: str, come: Pagamento = Pagamento()) -> tuple[Path, int]:

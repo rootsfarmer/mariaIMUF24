@@ -12,7 +12,8 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer  # libreria mcp, versione 2
 
 from .amn import caso_da_amn, leggi_amn
-from .archivio import (aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto, cerca_clienti, conserva_calcolo,
+from .amn_scrivi import in_amn
+from .archivio import (aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto, cerca_clienti, conserva_amn, conserva_calcolo,
                        conserva_f24, e_in_archivio)
 from .calcolo import calcola
 from .campi import data
@@ -98,6 +99,27 @@ def importa_amn(percorso: str, uscita: str, anno: int | None = None) -> str:
     except (OSError, ValueError) as errore:
         return f"Errore: {descrizione(errore, True)}"
     return "\n".join([f"Caso creato con {len(dati['immobili'])} immobili. Da controllare:"] + [f"- {n}" for n in note])
+
+
+@server.tool()
+def salva_amn(percorso: str, uscita: str | None = None, aliquote: str | None = None) -> str:
+    """Salva il calcolo di un caso nel formato .amn, da riaprire qui o sul sito amministrazionicomunali.it («Carica File»).
+
+    percorso: file del caso (.toml). uscita: nuovo file .amn, mai sovrascritto; si può omettere se il caso è nell'archivio
+    dei clienti. Il file contiene i dati del contribuente; la risposta è anonima: note da riferire all'utente.
+    """
+    try:
+        r = calcola(leggi_caso(percorso), aliquote or aliquote_dello_studio())
+        if uscita:
+            contenuto, note = in_amn(r)
+            scrivi_nuovo(uscita, contenuto)
+        elif e_in_archivio(percorso, archivio_scelto()):
+            note = conserva_amn(Path(percorso).parent, r)[1]
+        else:
+            return "Errore: indicare `uscita`, il nuovo file .amn: il caso non è nell'archivio dei clienti."
+    except (OSError, ValueError) as errore:
+        return f"Errore: {descrizione(errore, True)}"
+    return "\n".join(["File .amn creato. Da controllare:"] + [f"- {n}" for n in [*r.avvisi, *note]])
 
 
 @server.tool()

@@ -302,3 +302,37 @@ def test_codice_fiscale_incompleto(f):
 
 def test_anno_da_preparare(f):
     assert f.modulo.anno_da_preparare(date(2027, 6, 1)) == 2027 == f.modulo.anno_da_preparare(date(2026, 12, 17))
+
+
+def test_salva_amn(f):
+    assert not f.b_amn.isEnabled()
+    caso_completo(f)
+    domande = []
+    f.chiedi = lambda testo, *a, **k: domande.append(testo) or 0
+    percorso = f.salva_amn()
+    assert percorso.suffix == ".amn" and percorso.parent == f.del_caso.cartella and not f.modificato
+    assert f.messaggi == [] and f.aperti == [percorso.parent] and percorso.name in domande[0]
+    assert {d.tipo for d in f.del_caso.documenti()} == {"caso", "calcolo", "amn"}
+    f.mostra_cliente(f.del_caso)
+    f.importo.setText("")
+    assert not f.b_amn.isEnabled() and f.salva_amn() is None and "non è completo" in f.messaggi[-1]
+
+
+def test_aliquote_dell_anno_prima(f):
+    caso_completo(f)
+    f.vai(f.modulo.ALIQUOTE)
+    f.anno_aliquote.setValue(2027)
+    assert f.b_anno_prima.isEnabled()
+    f.carica_anno_prima()
+    assert f.aliquote["altri_fabbricati"].text() == "10,6" and f.fonte.text() == "" and "2026" in f.fonte_mostrata.text()
+    f.salva_anno()   # senza la delibera non si salva
+    assert "delibera" in f.messaggi[-1] and "2027" not in f._tabella("F604")
+    f.aliquote["altri_fabbricati"].setText("9")
+    f.chiedi = lambda *a, **k: 1
+    f.carica_anno_prima()
+    assert f.aliquote["altri_fabbricati"].text() == "9"
+    f.chiedi = lambda *a, **k: 0
+    f.carica_anno_prima()
+    assert f.aliquote["altri_fabbricati"].text() == "10,6"
+    f.anno_aliquote.setValue(2012)
+    assert not f.b_anno_prima.isEnabled()

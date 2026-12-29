@@ -1,0 +1,19 @@
+comune = "San Pietro in Lama"
+
+[2025]
+fonte = "Prospetto n. 134, delibera C.C. n. 44 del 26/11/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 4
+rurali = 1
+gruppo_d = 7.6
+altri_fabbricati = 7.6
+terreni = 7.6
+aree = 7.6
+
+[2026]
+fonte = "Valgono le aliquote 2025, nessun prospetto pubblicato per il 2026 (indicazioni del Dipartimento delle Finanze sulla seconda rata IMU 2026). Prospetto n. 134, delibera C.C. n. 44 del 26/11/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 4
+rurali = 1
+gruppo_d = 7.6
+altri_fabbricati = 7.6
+terreni = 7.6
+aree = 7.6

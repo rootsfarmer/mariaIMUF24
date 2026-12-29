@@ -1,0 +1,21 @@
+comune = "Santa Cesarea Terme"
+
+[2025]
+# Terreni: il prospetto li dice esenti (c. 758), comune montano o di collina.
+fonte = "Prospetto n. 3312, delibera C.C. n. 65 del 27/12/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 1
+gruppo_d = 10.5
+altri_fabbricati = 10.5
+terreni = 0
+aree = 10.5
+
+[2026]
+# Terreni: il prospetto li dice esenti (c. 758), comune montano o di collina.
+fonte = "Valgono le aliquote 2025, nessun prospetto pubblicato per il 2026 (indicazioni del Dipartimento delle Finanze sulla seconda rata IMU 2026). Prospetto n. 3312, delibera C.C. n. 65 del 27/12/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 1
+gruppo_d = 10.5
+altri_fabbricati = 10.5
+terreni = 0
+aree = 10.5

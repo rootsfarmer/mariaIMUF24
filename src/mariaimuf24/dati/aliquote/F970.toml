@@ -1,0 +1,19 @@
+comune = "Novoli"
+
+[2025]
+fonte = "Prospetto n. 1626, delibera C.C. n. 52 del 20/12/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 5.5
+rurali = 1
+gruppo_d = 8.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+
+[2026]
+fonte = "Prospetto n. 12938, delibera C.C. n. 42 del 30/12/2025, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 5.5
+rurali = 1
+gruppo_d = 8.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6

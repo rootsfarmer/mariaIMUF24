@@ -1,0 +1,24 @@
+comune = "Alliste"
+
+[2025]
+fonte = "Prospetto n. 8259, delibera C.C. n. 5 del 28/02/2025, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 5
+rurali = 1
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 9.6
+aree = 10.6
+per_categoria = { "D/1" = 8.6 }
+particolari = { uliveto = 4.8 }
+
+[2026]
+# Uliveto: deve risultare dalla visura e serve la dichiarazione.
+fonte = "Prospetto n. 20022, delibera C.C. n. 3 del 25/02/2026, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 5
+rurali = 1
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 9.6
+aree = 10.6
+per_categoria = { "D/1" = 8.6 }
+particolari = { uliveto = 4.8 }

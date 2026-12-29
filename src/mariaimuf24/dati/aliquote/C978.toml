@@ -1,0 +1,45 @@
+comune = "Copertino"
+
+[2023]
+fonte = "Delibera C.C. n. 6 del 24/05/2023, come riportata nella delibera C.C. n. 2 del 04/04/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 4
+rurali = 1
+gruppo_d = 9.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+per_categoria = { "C/1" = 9, "C/3" = 9 }
+particolari = { locata_abitazione_principale = 7.6 }
+
+[2024]
+fonte = "Delibera C.C. n. 2 del 04/04/2024, inapplicabile perché tardiva, che conferma le aliquote 2023 (C.C. n. 6 del 24/05/2023), sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 4
+rurali = 1
+gruppo_d = 9.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+per_categoria = { "C/1" = 9, "C/3" = 9 }
+particolari = { locata_abitazione_principale = 7.6 }
+
+[2025]
+fonte = "Prospetto n. 4436, delibera C.C. n. 43 del 27/12/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 4
+rurali = 1
+gruppo_d = 9.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+per_categoria = { "C/1" = 9, "C/3" = 9 }
+particolari = { locata_abitazione_principale = 7.6 }
+
+[2026]
+fonte = "Prospetto n. 18738, delibera C.C. n. 8 del 26/02/2026, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 4
+rurali = 1
+gruppo_d = 9.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+per_categoria = { "C/1" = 9, "C/3" = 9 }
+particolari = { locata_abitazione_principale = 7.6 }

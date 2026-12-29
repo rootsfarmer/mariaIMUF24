@@ -1,0 +1,31 @@
+comune = "Melfi"
+
+[2025]
+# Terreni: il prospetto li dice esenti (c. 758), comune montano o di collina.
+# Comodato: contratto registrato, parenti di primo grado, un solo immobile.
+# Negozi C/1 in zona A del centro storico: locati, o usati dal proprietario per il commercio (vedere il prospetto).
+fonte = "Prospetto n. 3565, delibera C.C. n. 40 del 16/12/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 2
+rurali = 0
+comodato = 3
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 0
+aree = 10.6
+per_categoria = { "D/1" = 11.4, "D/7" = 11.4, "C/3" = 4 }
+particolari = { canone_concordato = 3, negozio_centro_storico = 4 }
+
+[2026]
+# Terreni: il prospetto li dice esenti (c. 758), comune montano o di collina.
+# Comodato: contratto registrato, parenti di primo grado, un solo immobile.
+# Negozi C/1 in zona A del centro storico: locati, o usati dal proprietario per il commercio (vedere il prospetto).
+fonte = "Valgono le aliquote 2025, nessun prospetto pubblicato per il 2026 (indicazioni del Dipartimento delle Finanze sulla seconda rata IMU 2026). Prospetto n. 3565, delibera C.C. n. 40 del 16/12/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 2
+rurali = 0
+comodato = 3
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 0
+aree = 10.6
+per_categoria = { "D/1" = 11.4, "D/7" = 11.4, "C/3" = 4 }
+particolari = { canone_concordato = 3, negozio_centro_storico = 4 }

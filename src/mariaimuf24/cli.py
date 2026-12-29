@@ -1,4 +1,4 @@
-"""Riga di comando: importa, calcola, f24, ravvedimento, clienti, verifica-archivio."""
+"""Riga di comando: importa, calcola, salva-amn, f24, ravvedimento, clienti, verifica-archivio."""
 from __future__ import annotations
 
 import argparse
@@ -11,8 +11,9 @@ from pathlib import Path
 
 from . import DEDICA, NOME, __version__
 from .amn import caso_da_amn, confronta, leggi_amn
-from .archivio import (aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto, cerca_clienti, conserva_calcolo,
-                       conserva_f24, e_in_archivio, importa_archivio, scegli_archivio)
+from .amn_scrivi import in_amn
+from .archivio import (aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto, cerca_clienti, conserva_amn,
+                       conserva_calcolo, conserva_f24, e_in_archivio, importa_archivio, scegli_archivio)
 from .calcolo import calcola
 from .campi import data, numero
 from .caso import in_toml, leggi_caso, scrivi_nuovo
@@ -39,6 +40,11 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument("--anonimo", action="store_true", help="senza dati del contribuente e descrizioni")
     c.add_argument("--aliquote", metavar="CARTELLA", help="cartella con le proprie tabelle dei comuni")
     c.add_argument("--salva", metavar="FILE", help="salva il risultato completo in un nuovo file JSON")
+
+    w = s.add_parser("salva-amn", help="salva un caso TOML nel formato .amn, da riaprire anche sul vecchio sito")
+    w.add_argument("caso")
+    w.add_argument("-o", "--uscita", help="nuovo file .amn, mai sovrascritto (altrimenti accanto al caso)")
+    w.add_argument("--aliquote", metavar="CARTELLA", help="cartella con le proprie tabelle dei comuni")
 
     f = s.add_parser("f24", help="stampa in PDF il modello F24 semplificato di un caso TOML")
     f.add_argument("caso")
@@ -86,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
             flusso.reconfigure(encoding="utf-8")
     a = _parser().parse_args(argv)
     try:
-        return {"importa": _importa, "calcola": _calcola, "f24": _f24, "ravvedimento": _ravvedimento, "clienti": _clienti, "verifica-archivio": _verifica}[a.comando](a)
+        return {"importa": _importa, "calcola": _calcola, "salva-amn": _salva_amn, "f24": _f24, "ravvedimento": _ravvedimento, "clienti": _clienti, "verifica-archivio": _verifica}[a.comando](a)
     except (OSError, ValueError) as errore:
         print(f"Errore: {descrizione(errore, getattr(a, 'anonimo', False))}", file=sys.stderr)
         return 2
@@ -112,6 +118,21 @@ def _calcola(a) -> int:
     elif e_in_archivio(a.caso, archivio_scelto()):
         conserva_calcolo(Path(a.caso).parent, r)
     print(in_json(r, a.anonimo) if a.json else in_testo(r, a.anonimo))
+    return 0
+
+
+def _salva_amn(a) -> int:
+    r = calcola(leggi_caso(a.caso), a.aliquote or aliquote_dello_studio())
+    caso = Path(a.caso)
+    if a.uscita is None and e_in_archivio(caso, archivio_scelto()):
+        uscita, note = conserva_amn(caso.parent, r)
+    else:
+        uscita = a.uscita or caso.with_name(f"{caso.stem}_IMU_{r.caso.anno}.amn")
+        contenuto, note = in_amn(r)
+        scrivi_nuovo(uscita, contenuto)
+    print(f"Calcolo salvato in {uscita}")
+    for n in [*r.avvisi, *note]:
+        print(f"- {n}")
     return 0
 
 

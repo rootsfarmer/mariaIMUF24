@@ -9,3 +9,39 @@ gruppo_d = 9.1
 altri_fabbricati = 9.1
 terreni = 7.6
 aree = 9.1
+
+[2023]
+fonte = "Aliquote 2023 come confermate nella delibera C.C. n. 41 del 30/12/2023, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 1
+gruppo_d = 9.1
+altri_fabbricati = 9.1
+terreni = 7.6
+aree = 9.1
+
+[2024]
+fonte = "Delibera C.C. n. 41 del 30/12/2023, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 1
+gruppo_d = 9.1
+altri_fabbricati = 9.1
+terreni = 7.6
+aree = 9.1
+
+[2025]
+fonte = "Prospetto n. 1907, delibera C.C. n. 53 del 30/12/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 1
+gruppo_d = 9.1
+altri_fabbricati = 9.1
+terreni = 7.6
+aree = 9.1
+
+[2026]
+fonte = "Valgono le aliquote 2025, prospetto 2026 inapplicabile perché approvato dopo il termine del bilancio (indicazioni del Dipartimento delle Finanze sulla seconda rata IMU 2026). Prospetto n. 1907, delibera C.C. n. 53 del 30/12/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 1
+gruppo_d = 9.1
+altri_fabbricati = 9.1
+terreni = 7.6
+aree = 9.1

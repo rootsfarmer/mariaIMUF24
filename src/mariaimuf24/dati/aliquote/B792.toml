@@ -1,0 +1,28 @@
+comune = "Carmiano"
+
+[2024]
+fonte = "Delibera C.C. n. 44 del 18/12/2023, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 1
+gruppo_d = 7.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+
+[2025]
+fonte = "Prospetto n. 1408, delibera C.C. n. 39 del 28/11/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 1
+gruppo_d = 7.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+
+[2026]
+fonte = "Prospetto n. 12997, delibera C.C. n. 39 del 26/11/2025, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 1
+gruppo_d = 7.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6

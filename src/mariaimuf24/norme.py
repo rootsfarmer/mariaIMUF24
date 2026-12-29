@@ -68,7 +68,7 @@ def cerca_aliquota(tabella: dict, anno: int, fattispecie: str, categoria: str,
         # Il comodato segue l'aliquota ordinaria se il comune non ne ha deliberata una propria.
         if numero is None and fattispecie == "comodato":
             fattispecie, numero = "altri_fabbricati", dati.get("altri_fabbricati")
-        if fattispecie == "altri_fabbricati":
+        if fattispecie in ("altri_fabbricati", "gruppo_d"):
             numero = dati.get("per_categoria", {}).get(categoria, numero)
     if numero is None:
         return None

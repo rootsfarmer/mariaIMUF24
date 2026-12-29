@@ -202,7 +202,7 @@ def test_senza_aliquota_si_ferma_e_mai_zero():
 
 
 def test_delibera_non_ancora_uscita_saldo_provvisorio():
-    r = calcola(caso({"categoria": "A/3", "rendita": 500, "aliquota": None, "aliquota_acconto": None}, anno=2023))
+    r = calcola(caso({"categoria": "A/3", "rendita": 500, "aliquota": None, "aliquota_acconto": None}, anno=2027))
     assert r.f24[0].acconto == 445 and any("PROVVISORIO" in a for a in r.avvisi)
 
 

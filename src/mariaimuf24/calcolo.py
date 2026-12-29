@@ -57,6 +57,7 @@ class RigaF24:
     immobili_acconto: int  # solo quelli posseduti nel primo semestre
     detrazione: Decimal
     detrazione_acconto: Decimal
+    acconto_preciso: Decimal  # prima dell'arrotondamento all'euro
 
 
 @dataclass
@@ -206,7 +207,8 @@ def _aliquote(n: int, i: Immobile, anno: int, fattispecie: str, cartella, avvisi
     if attuale is None:
         avvisi.append(f"Immobile {n}: manca l'aliquota {anno} del comune {i.comune}. Il saldo è PROVVISORIO, "
                       f"calcolato con l'aliquota {anno - 1}: rifarlo con la delibera {anno}, pubblicata dal Ministero "
-                      "entro il 28 ottobre. Se il comune non la pubblica valgono le aliquote di base (c. 767)."
+                      "entro il 28 ottobre. Se il comune non pubblica niente restano quelle dell'anno prima; valgono le "
+                      "aliquote di base solo se non ha mai pubblicato un prospetto dal 2025 (c. 767)."
                       if anno >= 2025 else f"Immobile {n}: manca l'aliquota {anno} del comune {i.comune}. Il saldo è "
                       f"PROVVISORIO, calcolato con l'aliquota {anno - 1}: rifarlo con la delibera {anno}.")
         attuale = precedente
@@ -214,6 +216,13 @@ def _aliquote(n: int, i: Immobile, anno: int, fattispecie: str, cartella, avvisi
         avvisi.append(f"Immobile {n}: manca l'aliquota {anno - 1} del comune {i.comune}. L'acconto usa quella "
                       f"del {anno}: verificare, perché la legge chiede l'aliquota dell'anno prima (c. 762).")
         precedente = attuale
+    if i.aliquota is None and i.aliquota_comune is None and fattispecie in ("altri_fabbricati", "gruppo_d", "terreni", "comodato"):
+        # Un'aliquota agevolata non si applica mai da sola, ma va fatta conoscere.
+        altre = [k for k in tabella.get(str(attuale.anno), {}).get("particolari", {}) if k != "alloggi_erp"]
+        avviso = (f"{tabella.get('comune', i.comune)} {attuale.anno} ha anche aliquote particolari, usate solo se indicate "
+                  f"nell'immobile: {', '.join(altre)}.")
+        if altre and avviso not in avvisi:
+            avvisi.append(avviso)
     return attuale, precedente
 
 
@@ -272,7 +281,7 @@ def _calcola_immobile(n, caso, di_lusso, residuo, cartella, avvisi) -> RigaImmob
                         ridotta=ridotta, misura=misura)
 
 
-def _quota_stato(r: RigaImmobile) -> tuple[Decimal, Decimal]:
+def quota_stato(r: RigaImmobile) -> tuple[Decimal, Decimal]:
     stato = valore("aliquote_per_mille", "quota_stato_d")
     return tuple(centesimi(imposta(r.base, stato, r.immobile.quota, m)) for m in (sum(r.mesi), r.mesi[0]))
 
@@ -287,7 +296,7 @@ def _righe_f24(caso: Caso, righe: list[RigaImmobile], avvisi: list[str]) -> list
             continue
         parti = [(r.tributo, r.annua, r.acconto)]
         if r.tributo == "D":
-            annua, acconto = _quota_stato(r)
+            annua, acconto = quota_stato(r)
             parti = [("3925", annua, acconto), ("3930", r.annua - annua, r.acconto - acconto)]
         for tributo, annua, acconto in parti:
             g = gruppi.setdefault((r.immobile.comune, tributo), [Decimal(0), Decimal(0), set(), set(), Decimal(0), Decimal(0)])
@@ -312,7 +321,7 @@ def _righe_f24(caso: Caso, righe: list[RigaImmobile], avvisi: list[str]) -> list
             resto = Decimal(0)
         # Il saldo è a conguaglio: imposta annua meno l'acconto già arrotondato (c. 762).
         f24.append(RigaF24(comune, tributo, caso.anno, annua, prima, euro_interi(resto),
-                           len(unita_anno), len(unita_acconto), detrazione, detrazione_acconto))
+                           len(unita_anno), len(unita_acconto), detrazione, detrazione_acconto, acconto))
     for comune in sorted({r.comune for r in f24}):
         totale = sum(r.annua for r in f24 if r.comune == comune)
         if totale <= MINIMO_DA_CONTROLLARE:

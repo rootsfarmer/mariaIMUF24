@@ -1,0 +1,37 @@
+comune = "Nardò"
+
+[2023]
+fonte = "Delibera C.C. n. 23 del 23/06/2023, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 4
+rurali = 0
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+
+[2024]
+fonte = "Valgono le aliquote 2023, delibera 2024 inapplicabile perché tardiva. Delibera C.C. n. 23 del 23/06/2023, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 4
+rurali = 0
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+
+[2025]
+fonte = "Prospetto n. 5937, delibera C.C. n. 5 del 21/03/2025, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 4
+rurali = 0
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+
+[2026]
+fonte = "Valgono le aliquote 2025, prospetto 2026 inapplicabile perché approvato dopo il termine del bilancio (indicazioni del Dipartimento delle Finanze sulla seconda rata IMU 2026). Prospetto n. 5937, delibera C.C. n. 5 del 21/03/2025, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 4
+rurali = 0
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6

@@ -65,3 +65,27 @@ vs = "4"
 vt = "e"
 vx = "Y"
 xv = "s"
+
+# Categorie del sito: codice interno del tributo, eventuale codice della quota Stato, moltiplicatore e rivalutazione usati
+# dal sito, nome scritto nel file. Lette dalla pagina di calcolo del sito il 28/12/2026.
+[categorie]
+0 = { codice = 12, molt = 160, riv = 1.05, nome = "Abitazione principale e pertinenze" }
+1 = { codice = 11, molt = 160, riv = 1.05, nome = "Abitazione principale di pregio (Cat. A/1, A/8, A/9) e pertinenze (C/2, C/6, C/7)" }
+3 = { codice = 18, molt = 160, riv = 1.05, nome = "Altre abitazioni - immobili Cat. A (tranne A/10)" }
+4 = { codice = 18, molt = 80, riv = 1.05, nome = "Cat. A/10 - Uffici e studi privati" }
+5 = { codice = 18, molt = 55, riv = 1.05, nome = "Cat. C/1 - Negozi e botteghe" }
+6 = { codice = 18, molt = 160, riv = 1.05, nome = "Cat. C/2 - Magazzini e locali di deposito" }
+7 = { codice = 18, molt = 140, riv = 1.05, nome = "Cat. C/3 - Laboratori per arti e mestieri" }
+8 = { codice = 18, molt = 140, riv = 1.05, nome = "Cat. B, C/4, C/5 - Fabbricati comuni" }
+9 = { codice = 18, molt = 160, riv = 1.05, nome = "Cat. C/6, C/7 - Stalle, scuderie, posti auto, rimesse, autorimesse - Tettoie" }
+10 = { codice = 24, stato = 27, molt = 65, riv = 1.05, nome = "Cat. D, tranne D/5 e D/10 - Immobili industriali e commerciali" }
+11 = { codice = 24, stato = 27, molt = 80, riv = 1.05, nome = "Cat. D/5 - Istituti di credito ed assicurazioni" }
+12 = { codice = 13, molt = 65, riv = 1.05, nome = "Fabbricati rurali ad uso strumentale all'attivita' agricola (D/10)" }
+13 = { codice = 13, molt = 160, riv = 1.05, nome = "Fabbricati rurali ad uso strumentale all'attivita' agricola (Cat. A, C/2, C/6, C/7)" }
+14 = { codice = 16, molt = 1, riv = 1, nome = "Aree fabbricabili" }
+15 = { codice = 15, molt = 135, riv = 1.25, nome = "Terreni" }
+17 = { codice = 17, molt = 75, riv = 1.25, nome = "Terreni agricoli posseduti e condotti da operatori iscritti a previdenza agricola" }
+19 = { codice = 18, molt = 160, riv = 1.05, nome = "Abitazione concessa in comodato gratuito (senza riduzione imponibile)" }
+20 = { codice = 20, nome = "Beni Merce - Realizzati da Imprese Edili, destinati alla vendita e rimasti invenduti" }
+24 = { codice = 35, molt = 160, riv = 1.05, nome = "Abitazione concessa in comodato gratuito (tranne cat. A1, A8, A9) riduzione 50% base imponibile" }
+25 = { codice = 36, molt = 160, riv = 1.05, nome = "Abitazioni locate a canone concordato (riduzione al 75%)" }

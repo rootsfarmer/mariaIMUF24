@@ -1,0 +1,25 @@
+comune = "Galatone"
+
+[2025]
+# Altre aliquote particolari (alloggi sociali, casa coniugale, centro storico) sono solo nel prospetto.
+fonte = "Prospetto n. 4337, delibera C.C. n. 4 del 03/02/2025, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 1
+comodato = 5.3
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+particolari = { locata = 7.95, frantoio = 7.6, storico_a_disposizione = 5.3, inagibile_per_calamita = 5.3 }
+
+[2026]
+# Altre aliquote particolari (alloggi sociali, casa coniugale, centro storico) sono solo nel prospetto.
+fonte = "Prospetto n. 19502, delibera C.C. n. 3 del 29/01/2026, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 1
+comodato = 10.6
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+particolari = { locata = 7.95, frantoio = 7.6 }

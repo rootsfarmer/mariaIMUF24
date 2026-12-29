@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from . import DEDICA, NOME, __version__
 from .archivio import (CODICE_FISCALE, FATTISPECIE, Cliente, Documento, aliquote_dello_studio, anno_nuovo, apri_archivio, archivio_scelto,
-                       cartella_cliente, cerca_clienti, conserva_calcolo, conserva_f24, importa_archivio, leggi_dati,
+                       cartella_cliente, cerca_clienti, conserva_amn, conserva_calcolo, conserva_f24, importa_archivio, leggi_dati,
                        salva_aliquote, salva_caso, scegli_archivio)
 from .calcolo import Risultato, calcola
 from .campi import a_testo, coppie_da_testo, coppie_in_testo, da_testo, primo_errore
@@ -314,7 +314,8 @@ class Finestra(QMainWindow):
                                     else "Per iniziare, premere «Importa i vecchi file .amn…»")
         self.avviso_clienti.setText(self.archivio_rifiutato if not self.archivio else "" if not cliente or self.righe_documenti else "Nessun calcolo: preparare un caso nuovo.")
         self.documenti.setRowCount(len(self.righe_documenti))
-        nomi = {"caso": "Caso da calcolare", "calcolo": "Calcolo conservato", "F24": "F24 stampato", "vecchio sito": "Calcolo del vecchio sito"}
+        nomi = {"caso": "Caso da calcolare", "calcolo": "Calcolo conservato", "F24": "F24 stampato", "vecchio sito": "Calcolo del vecchio sito",
+                "amn": "Calcolo salvato in .amn"}
         for n, d in enumerate(self.righe_documenti):
             for k, testo in enumerate((str(d.anno or ""), nomi[d.tipo], d.percorso.name)):
                 self.documenti.setItem(n, k, QTableWidgetItem(testo))
@@ -352,11 +353,11 @@ class Finestra(QMainWindow):
         self.chiudi_caso()
         self.aggiorna_clienti()
 
-    def chiedi(self, testo: str, *risposte: str) -> int:
+    def chiedi(self, testo: str, *risposte: str, chiudi: str = "Annulla") -> int:
         """Domanda con pulsanti. Restituisce il numero della risposta, -1 se si annulla."""
         m = QMessageBox(QMessageBox.Icon.Question, NOME, testo, parent=self)
         pulsanti = [m.addButton(r, QMessageBox.ButtonRole.AcceptRole) for r in risposte]
-        m.addButton("Annulla", QMessageBox.ButtonRole.RejectRole)
+        m.addButton(chiudi, QMessageBox.ButtonRole.RejectRole)
         m.exec()
         return pulsanti.index(m.clickedButton()) if m.clickedButton() in pulsanti else -1
 
@@ -554,6 +555,27 @@ class Finestra(QMainWindow):
             self.mostra_cliente(self.cliente)
         return True
 
+    def salva_amn(self) -> Path | None:
+        """Salva il caso e lo stesso calcolo nel formato .amn, nella cartella del cliente."""
+        if self.risultato is None:
+            self.errore("Il calcolo non è completo: vedere che cosa manca nel riquadro a destra.")
+            return None
+        if self.modificato and not self.salva():
+            return None
+        try:
+            percorso, note = conserva_amn(self.del_caso.cartella, self.risultato)
+        except (OSError, ValueError) as errore:
+            self.errore(f"File .amn non creato. {errore}")
+            return None
+        if self.cliente == self.del_caso:
+            self.mostra_cliente(self.cliente)
+        testo = f"Salvato nella cartella del cliente:\n{percorso.name}"
+        if note:
+            testo += "\n\nSe lo si riapre sul vecchio sito:\n" + "\n".join(f"• {n}" for n in note)
+        if self.chiedi(testo, "Apri la cartella", chiudi="Chiudi") == 0:
+            self._apri_fuori(percorso.parent)
+        return percorso
+
     def closeEvent(self, evento):
         if self.puo_lasciare_il_caso():
             evento.accept()
@@ -569,7 +591,10 @@ class Finestra(QMainWindow):
         self.titolo_caso = etichetta("", "titolo")
         self.b_salva = pulsante("Salva", self.salva, "Ctrl+S. La versione di prima resta nella cartella «versioni».")
         testa = QHBoxLayout()
+        self.b_amn = pulsante("Salva per il vecchio sito (.amn)…", self.salva_amn, "Crea un file .amn per riaprire il calcolo qui "
+                              "o sul sito amministrazionicomunali.it con «Carica File».")
         testa.addWidget(self.titolo_caso, 1)
+        testa.addWidget(self.b_amn)
         testa.addWidget(self.b_salva)
         tutto.addLayout(testa)
         self.riquadro_note = QFrame(objectName="note")
@@ -866,6 +891,7 @@ class Finestra(QMainWindow):
         self.dettaglio.setText("\n".join(f"{x.comune}, tributo {x.tributo}: {x.acconto} + {x.saldo} euro" for x in r.f24)
                                if r else "")
         self.b_stampa.setEnabled(bool(r and r.f24))
+        self.b_amn.setEnabled(bool(r))
         self.avvisi.setObjectName("errore" if errore else "")
         self.avvisi.style().polish(self.avvisi)
         self.avvisi.setText(errore or ("Da controllare\n" + "\n".join(f"• {a}" for a in r.avvisi) if r and r.avvisi else ""))
@@ -946,7 +972,9 @@ class Finestra(QMainWindow):
         moduli[1].addRow("Particolari", self.particolari)
         destra.addWidget(w)
         self.b_aliquote = pulsante("Salva le aliquote", self.salva_anno, principale=True)
-        destra.addLayout(riga(self.b_aliquote))
+        self.b_anno_prima = pulsante("Carica le aliquote dell'anno prima", self.carica_anno_prima,
+                                     "Riempie le caselle con le aliquote del comune per l'anno prima. Vanno controllate e poi salvate.")
+        destra.addLayout(riga(self.b_aliquote, self.b_anno_prima))
         colonne.addLayout(destra, 5)
         self.codice_comune = ""
         return pagina
@@ -995,13 +1023,34 @@ class Finestra(QMainWindow):
         anno = t.get(str(self.anno_aliquote.value()), {})
         self.nome_comune.setText(t.get("comune", ""))
         self.fonte.setText(anno.get("fonte", ""))
+        self._scrivi_aliquote(anno)
+        self.fonte_mostrata.setText(f"{self.anno_aliquote.value()}: {anno['fonte']}" if anno
+                                    else f"{self.anno_aliquote.value()}: aliquote non ancora inserite.")
+        self.b_aliquote.setEnabled(bool(self.archivio and self.codice_comune))
+        self.b_anno_prima.setEnabled(str(self.anno_aliquote.value() - 1) in t)
+
+    def carica_anno_prima(self):
+        """Copia nelle caselle le aliquote dell'anno prima, senza salvarle: la fonte resta da scrivere."""
+        anno = self.anno_aliquote.value()
+        prima = self._tabella(self.codice_comune).get(str(anno - 1))
+        if prima is None:
+            self.errore(f"Per questo comune non ci sono aliquote del {anno - 1}.")
+            return
+        campi = [*self.aliquote.values(), self.per_categoria, self.particolari]
+        if any(c.text().strip() for c in campi) and self.chiedi(
+                f"Le caselle sono già riempite. Sostituirle con le aliquote del {anno - 1}?", "Sostituisci") != 0:
+            return
+        self._scrivi_aliquote(prima)
+        self.fonte.clear()
+        self.fonte.setFocus()
+        self.fonte_mostrata.setText(f"Caricate le aliquote del {anno - 1}, non ancora salvate. Controllarle sulla delibera del "
+                                    f"{anno}, scriverla nella casella «Delibera» e premere «Salva le aliquote».")
+
+    def _scrivi_aliquote(self, anno: dict):
         for k, campo in self.aliquote.items():
             campo.setText(a_testo(anno.get(k)))
         self.per_categoria.setText(coppie_in_testo(anno.get("per_categoria", {})))
         self.particolari.setText(coppie_in_testo(anno.get("particolari", {})))
-        self.fonte_mostrata.setText(f"{self.anno_aliquote.value()}: {anno['fonte']}" if anno
-                                    else f"{self.anno_aliquote.value()}: aliquote non ancora inserite.")
-        self.b_aliquote.setEnabled(bool(self.archivio and self.codice_comune))
 
     def altro_comune(self):
         codice, si = QInputDialog.getText(self, NOME, "Codice catastale del comune, ad esempio F604:")

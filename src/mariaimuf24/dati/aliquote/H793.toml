@@ -1,0 +1,19 @@
+comune = "San Cesario di Lecce"
+
+[2025]
+fonte = "Prospetto n. 547, delibera C.C. n. 42 del 28/11/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 5
+rurali = 1
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+
+[2026]
+fonte = "Valgono le aliquote 2025, nessun prospetto pubblicato per il 2026 (indicazioni del Dipartimento delle Finanze sulla seconda rata IMU 2026). Prospetto n. 547, delibera C.C. n. 42 del 28/11/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 5
+rurali = 1
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6

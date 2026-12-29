@@ -1,0 +1,19 @@
+comune = "Cavallino"
+
+[2025]
+fonte = "Prospetto n. 5340, delibera C.C. n. 67 del 30/12/2024, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 0
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
+
+[2026]
+fonte = "Prospetto n. 16292, delibera C.C. n. 36 del 20/12/2025, sito del Dipartimento delle Finanze, letto il 29/12/2026"
+abitazione_lusso = 6
+rurali = 0
+gruppo_d = 10.6
+altri_fabbricati = 10.6
+terreni = 10.6
+aree = 10.6
